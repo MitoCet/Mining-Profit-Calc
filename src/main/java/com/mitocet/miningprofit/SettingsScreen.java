@@ -38,6 +38,8 @@ public final class SettingsScreen extends Screen {
 	private Button notify;
 	private Button log;
 	private Button list;
+	private Button listRefresh;
+	private Button listDelete;
 	private EditBox keyBox;
 
 	private int colW;
@@ -116,12 +118,18 @@ public final class SettingsScreen extends Screen {
 
 		// Forge plan shopping list (from the site), independent of counting. Own heading like the columns (Mito, 2026-11-15).
 		int forgeY = forgeTop();
-		add(colX[0], forgeY, colW, Component.literal("Forge planını panodan yükle"),
-			"Sitede Forge planı sekmesi → 'Mod için kopyala'dan sonra bas: alışveriş listesi solda açılır (/kazanc forge yukle). Sack ve storage sayıları API'den alınır (/kazanc forge yenile).",
+		// Each column split in two so every forge subcommand has a button (rule: every command in the menu).
+		add(colX[0], forgeY, half, Component.literal("Panodan yükle"),
+			"Forge planını panodan yükler. Sitede Forge planı sekmesi → 'Mod için kopyala'dan sonra bas: alışveriş listesi solda açılır (/kazanc forge yukle). Sack ve storage sayıları API'den alınır (/kazanc forge yenile).",
 			(b) -> runInChat("forge yukle"));
-		list = add(colX[1], forgeY, colW, Component.empty(),
+		listRefresh = add(colX[0] + half + 4, forgeY, colW - half - 4, Component.literal("Yenile"),
+			"Listedeki sack ve storage sayılarını API'den tekrar alır (/kazanc forge yenile). API anahtarı gerekir.",
+			(b) -> run("forge yenile"));
+		list = add(colX[1], forgeY, half, Component.empty(),
 			"Forge planı listesini solda göster/gizle (/kazanc forge). Kazanç sayımından bağımsız. Envanter/menü açıkken menünün soluna yapışır, satıra tıkla: craft → tarif ekranı, al → Bazaar + miktar panoya.",
 			(b) -> run("forge"));
+		listDelete = add(colX[1] + half + 4, forgeY, colW - half - 4, Component.literal("Planı sil"),
+			"Yüklü forge planını ve soldaki listeyi siler (/kazanc forge sil).", (b) -> run("forge sil"));
 
 		// API and other.
 		keyBox = new EditBox(font, colX[2], top + 10, colW, 16, Component.literal("API anahtarı"));
@@ -191,8 +199,10 @@ public final class SettingsScreen extends Screen {
 		keyDelete.active = mod.hasApiKey();
 		notify.setMessage(onOff("Güncelleme haberi", mod.config.updateNotify));
 		log.setMessage(onOff("Hata kaydı", mod.config.debugLog));
-		list.setMessage(onOff("Forge planı listesi", mod.config.listVisible && mod.shoppingList != null));
+		list.setMessage(onOff("Liste", mod.config.listVisible && mod.shoppingList != null));
 		list.active = mod.shoppingList != null;
+		listRefresh.active = mod.shoppingList != null && mod.hasApiKey();
+		listDelete.active = mod.shoppingList != null;
 	}
 
 	@Override
