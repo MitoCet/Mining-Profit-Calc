@@ -30,7 +30,7 @@ public final class Help {
 			new Entry("bitir", "/kazanc bitir", "Session'ı bitirir ve sıfırlar",
 				"Durdurur, özeti (kazanç, süre, saatlik) sohbete yazar, session'ı geçmişe kaydeder (/kazanc gecmis) ve sıfırlar. Kazancı olmayan session kaydedilmez. Yeni session kendiliğinden başlamaz. API anahtarı varsa sack kontrolü de yapılır. Session açıkken oyunu kapatırsan (ya da oyun çökerse) aynısı kendiliğinden olur: sonraki açışta özet sohbete yazılır, API anahtarı varsa önceki session'ın sack kontrolü kendiliğinden yapılır; yeni session yine /kazanc baslat ile başlar."),
 			new Entry("", "/kazanc", "Ayar menüsü: her komutun butonu",
-				"Bütün komutlar ve ayarlar butonlarla: üstte Session ve Toplam özeti; Forge planı listesi (göster/gizle) ve Forge planını panodan yükle; Başlat, Durdur/Devam, Bitir, Geçmiş, Sack kontrolü, Uyarılar; kutu boyu, sekme, durmuşken kutu, anahtarlı corpse, oto düzelt, boşta durma (−/+ 30 sn); API anahtarı (kutuya yapıştır, Kaydet), fiyat yenileme, güncelleme, güncelleme haberi, hata kaydı, yardım, hepsini sil. Butonlar aynı komutları çalıştırır, cevap sohbete yazılır; fareyi butonun üstünde tutunca ne yaptığı yazar. Kısayol tuşu: Ayarlar → Kontroller → Tuş atamaları → Mining Profit Calc → 'Kazanç menüsü' (varsayılan boş)."),
+				"Bütün komutlar ve ayarlar butonlarla: üstte Session ve Toplam özeti; Forge planı: Panodan yükle, Yenile, Liste (göster/gizle), Planı sil; Başlat, Durdur/Devam, Bitir, Geçmiş, Sack kontrolü, Uyarılar; kutu boyu, sekme, durmuşken kutu, anahtarlı corpse, oto düzelt, boşta durma (−/+ 30 sn); API anahtarı (kutuya yapıştır, Kaydet), fiyat yenileme, güncelleme, güncelleme haberi, hata kaydı, yardım, hepsini sil. Butonlar aynı komutları çalıştırır, cevap sohbete yazılır; fareyi butonun üstünde tutunca ne yaptığı yazar. Kısayol tuşu: Ayarlar → Kontroller → Tuş atamaları → Mining Profit Calc → 'Kazanç menüsü' (varsayılan boş)."),
 			new Entry("ozet", "/kazanc ozet", "Session ve Toplam özeti",
 				"Session ve Toplam kazancı, süresi ve saatliği sohbete yazar (eskiden sadece /kazanc yazınca çıkıyordu)."),
 			new Entry("gecmis", "/kazanc gecmis", "Session geçmişi menüsü",
@@ -74,7 +74,7 @@ public final class Help {
 
 	/** Things the mod does on its own, so the player knows what is and isn't counted. */
 	public static final List<String> NOTES = List.of(
-		"Sayılır: sack mesajlarındaki mining itemleri ve gemler, frozen corpse loot'u (anahtar ayarı kapalıyken sadece Lapis), /pickupstash ile gelenler.",
+		"Sayılır: sack mesajlarındaki mining itemleri ve gemler, frozen corpse loot'u (anahtar ayarı kapalıyken sadece Lapis), envantere düşen her mining itemi (sack doluyken, /pickupstash ile…).",
 		"Oyunu kapatınca session biter ve geçmişe kaydedilir; sonraki açışta SkyBlock'a girince özeti ve sack kontrolü gelir, yeni session /kazanc baslat ile başlar.",
 		"Sayılmaz: envanterden ya da Sack menüsünden sack'e koyulanlar, /craft ile yapılanlar, sack'ten alınanlar.",
 		"Değerler sitedeki Mining sekmesinin en kârlı yoluyla hesaplanır. Kutuyu T ile sohbeti açıp sürükleyebilir, köşesinden büyütebilirsin.");
