@@ -220,8 +220,9 @@ public final class Tracker {
 
 	/**
 	 * Values what was counted of one family again at the current prices (count of each kind ×
-	 * its value now), in a breakdown. Only ever raises the coins (a fix for values that were far
-	 * too low, e.g. Coal valued as Enchanted Coal Block before 2026-11-29). Returns what was added.
+	 * its value now), in a breakdown (a fix for values that were wrong, e.g. Coal valued as
+	 * Enchanted Coal Block before 2026-11-29, or as Enchanted Charcoal in v1.0.48). Returns the
+	 * change (negative when it was too high).
 	 */
 	public static double revalue(Breakdown b, String family, Prices p) {
 		if (b == null) return 0;
@@ -237,7 +238,7 @@ public final class Tracker {
 			now += c.getValue() * v;
 		}
 		double add = now - r.coins;
-		if (add < 0.5) return 0;
+		if (Math.abs(add) < 0.5) return 0;
 		r.coins += add;
 		return add;
 	}
@@ -248,10 +249,10 @@ public final class Tracker {
 	 */
 	public double[] revalueAll(String family, Prices p, java.util.List<History.Session> saved) {
 		double s = revalue(sessionBreakdown, family, p);
-		sessionCoins += s;
-		if (saved != null) for (History.Session r : saved) r.coins += revalue(r.breakdown, family, p);
+		sessionCoins = Math.max(0, sessionCoins + s);
+		if (saved != null) for (History.Session r : saved) r.coins = Math.max(0, r.coins + revalue(r.breakdown, family, p));
 		double t = revalue(totalBreakdown, family, p);
-		totalCoins += t;
+		totalCoins = Math.max(0, totalCoins + t);
 		return new double[] {s, t};
 	}
 

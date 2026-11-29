@@ -68,7 +68,12 @@ public final class Config {
 	public Previous previous;
 	public Breakdown sessionBreakdown;
 	public Breakdown totalBreakdown;
-	/** Coal already valued again with the new rule (never as Enchanted Coal Block, 2026-11-29). */
+	/**
+	 * Which Coal fix ran (Coal counted so far valued again): 1 = v1.0.48 (Enchanted Charcoal route),
+	 * 2 = only crafts from Enchanted Coal (Mito, 2026-11-29, later). 0 = none.
+	 */
+	public int coalFix;
+	/** Old flag of fix 1 (v1.0.48); read into coalFix. */
 	public boolean coalRevalued;
 
 	/** A session ended because the game was closed. */
