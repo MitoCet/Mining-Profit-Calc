@@ -270,6 +270,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 					listBaseAsked = true;
 					loadListBase(null);
 				}
+				if (revalueNote != null) {
+					chat(Component.literal(revalueNote));
+					revalueNote = null;
+				}
 				if (!updateChecked) {
 					updateChecked = true;
 					if (config.updateNotify) checkUpdateOnJoin();
@@ -1361,6 +1365,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			prices = Prices.parse(res.body());
 			pricesJson = res.body();
 			pricesFresh = true;
+			Minecraft.getInstance().execute(this::revalueCoal);
 			if (config.debugLog) debug.prices(pricesJson, System.currentTimeMillis());
 			try {
 				Files.writeString(pricesFile, res.body(), StandardCharsets.UTF_8);
@@ -1394,6 +1399,33 @@ public final class MiningProfitClient implements ClientModInitializer {
 		updater.cleanUp();
 		// Also when the game is closed without CLIENT_STOPPING (runs at most once).
 		Runtime.getRuntime().addShutdownHook(new Thread(updater::onGameClosing, "miningprofit-update-exit"));
+	}
+
+	/** Said on the next SkyBlock join (null = nothing). */
+	private String revalueNote;
+
+	/**
+	 * Once, when the values first say Coal is no longer valued as Enchanted Coal Block (Mito,
+	 * 2026-11-29: Coal is never sold that way; it paid ~1 coin per Coal against ~9-13): the Coal
+	 * counted so far, in this session, the saved sessions and Toplam, is valued again with the new
+	 * values. Only raises the coins.
+	 */
+	private void revalueCoal() {
+		if (config.coalRevalued) return;
+		String route = prices.route("COAL");
+		if (route == null || route.equals("eblock")) return;
+		double[] add = tracker.revalueAll("ORE_COAL", prices, config.history.sessions);
+		config.coalRevalued = true;
+		save();
+		if (add[1] >= 1) {
+			revalueNote = "§6[Kazanç] §rCoal artık Enchanted Coal Block'a göre değil, en kârlı yola göre (Enchanted Coal ya da craft) değerleniyor. "
+				+ "Şimdiye kadarki Coal kazancı yeniden hesaplandı: bu session §a+" + Format.coins(add[0]) + "§r, Toplam §a+" + Format.coins(add[1]) + "§r.";
+			if (inSkyBlock) {
+				chat(Component.literal(revalueNote));
+				revalueNote = null;
+			}
+		}
+		LOG.info("Coal valued again: session +{}, total +{}", add[0], add[1]);
 	}
 
 	/** Chat line outside a command (e.g. on joining a server). */

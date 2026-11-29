@@ -218,6 +218,43 @@ public final class Tracker {
 		return coins;
 	}
 
+	/**
+	 * Values what was counted of one family again at the current prices (count of each kind ×
+	 * its value now), in a breakdown. Only ever raises the coins (a fix for values that were far
+	 * too low, e.g. Coal valued as Enchanted Coal Block before 2026-11-29). Returns what was added.
+	 */
+	public static double revalue(Breakdown b, String family, Prices p) {
+		if (b == null) return 0;
+		Map<String, Breakdown.Row> rows = b.cats.get(Breakdown.category(family));
+		Breakdown.Row r = rows == null ? null : rows.get(Breakdown.rowName(family));
+		if (r == null || r.counts.isEmpty()) return 0;
+		Map<String, Double> unit = new HashMap<>();
+		for (Prices.Item i : p.family(family)) unit.put(Breakdown.unit(i.id(), family), i.value());
+		double now = 0;
+		for (Map.Entry<String, Double> c : r.counts.entrySet()) {
+			Double v = unit.get(c.getKey());
+			if (v == null) return 0; // a kind with no value now: leave the row as it is
+			now += c.getValue() * v;
+		}
+		double add = now - r.coins;
+		if (add < 0.5) return 0;
+		r.coins += add;
+		return add;
+	}
+
+	/**
+	 * {@link #revalue} for the running session, every saved session and Toplam.
+	 * @return { added to the session, added to Toplam }
+	 */
+	public double[] revalueAll(String family, Prices p, java.util.List<History.Session> saved) {
+		double s = revalue(sessionBreakdown, family, p);
+		sessionCoins += s;
+		if (saved != null) for (History.Session r : saved) r.coins += revalue(r.breakdown, family, p);
+		double t = revalue(totalBreakdown, family, p);
+		totalCoins += t;
+		return new double[] {s, t};
+	}
+
 	public long sessionMs(long now) {
 		return sessionMs + segmentMs(now);
 	}
