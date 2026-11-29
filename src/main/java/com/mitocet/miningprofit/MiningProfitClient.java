@@ -1411,21 +1411,27 @@ public final class MiningProfitClient implements ClientModInitializer {
 	 * values. Only raises the coins.
 	 */
 	private void revalueCoal() {
-		if (config.coalRevalued) return;
+		if (config.coalRevalued && config.coalFix < 1) config.coalFix = 1;
+		if (config.coalFix >= 2) return;
+		// Values from before the rule (eblock) or from v1.0.48's (charcoal): wait for the new ones.
 		String route = prices.route("COAL");
-		if (route == null || route.equals("eblock")) return;
+		if (route == null || route.equals("eblock") || route.equals("charcoal")) return;
 		double[] add = tracker.revalueAll("ORE_COAL", prices, config.history.sessions);
-		config.coalRevalued = true;
+		config.coalFix = 2;
 		save();
-		if (add[1] >= 1) {
-			revalueNote = "§6[Kazanç] §rCoal artık Enchanted Coal Block'a göre değil, en kârlı yola göre (Enchanted Coal ya da craft) değerleniyor. "
-				+ "Şimdiye kadarki Coal kazancı yeniden hesaplandı: bu session §a+" + Format.coins(add[0]) + "§r, Toplam §a+" + Format.coins(add[1]) + "§r.";
+		if (Math.abs(add[1]) >= 1) {
+			revalueNote = "§6[Kazanç] §rCoal artık Enchanted Coal Block'a göre değil, Enchanted Coal ya da Enchanted Coal'dan craftın en kârlısına göre değerleniyor. "
+				+ "Şimdiye kadarki Coal kazancı yeniden hesaplandı: bu session " + signed(add[0]) + ", Toplam " + signed(add[1]) + ".";
 			if (inSkyBlock) {
 				chat(Component.literal(revalueNote));
 				revalueNote = null;
 			}
 		}
 		LOG.info("Coal valued again: session +{}, total +{}", add[0], add[1]);
+	}
+
+	private static String signed(double v) {
+		return (v >= 0 ? "§a+" : "§c-") + Format.coins(Math.abs(v)) + "§r";
 	}
 
 	/** Chat line outside a command (e.g. on joining a server). */

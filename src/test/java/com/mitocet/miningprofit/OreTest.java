@@ -254,5 +254,16 @@ class OreTest {
 		assertEquals(1000 * 13 + 2 * 2080, t.sessionBreakdown.total(Breakdown.ORE), 1e-9);
 		// Again: nothing more.
 		assertEquals(0, t.revalueAll("ORE_COAL", now, List.of(saved))[1], 1e-9);
+		// Valued too high before (e.g. v1.0.48's Charcoal route): lowered to the new value.
+		Prices lower = Prices.parse("""
+			{"ts":3,"items":{
+			 "COAL":{"v":10,"fam":"ORE_COAL","route":"sulphuric","name":"Coal"},
+			 "ENCHANTED_COAL":{"v":1600,"fam":"ORE_COAL","route":"sulphuric","name":"Enchanted Coal"}
+			}}""");
+		double[] down = t.revalueAll("ORE_COAL", lower, List.of(saved));
+		assertEquals(1000 * 10 + 2 * 1600 - (1000 * 13 + 2 * 2080), down[0], 1e-9);
+		assertEquals(1000 * 10 + 2 * 1600, t.sessionCoins, 1e-9);
+		assertEquals(500 * 10 + 200, saved.coins, 1e-9);
+		assertEquals(1500 * 10 + 2 * 1600, t.totalCoins, 1e-9);
 	}
 }
