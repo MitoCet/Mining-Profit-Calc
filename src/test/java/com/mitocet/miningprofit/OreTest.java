@@ -216,4 +216,43 @@ class OreTest {
 		assertEquals("Enchanted", Breakdown.unit("ENCHANTED_COAL", "ORE_COAL"));
 		assertEquals("Enchanted Block", Breakdown.unit("ENCHANTED_COAL_BLOCK", "ORE_COAL"));
 	}
+	@Test
+	void coalValuedAgainWithNewRoute() {
+		// Counted while Coal was valued as Enchanted Coal Block (~1 coin per Coal).
+		Prices old = Prices.parse("""
+			{"ts":1,"items":{
+			 "COAL":{"v":1,"fam":"ORE_COAL","route":"eblock","name":"Coal"},
+			 "ENCHANTED_COAL":{"v":160,"fam":"ORE_COAL","route":"eblock","name":"Enchanted Coal"}
+			}}""");
+		Prices now = Prices.parse("""
+			{"ts":2,"items":{
+			 "COAL":{"v":13,"fam":"ORE_COAL","route":"charcoal","name":"Coal"},
+			 "COAL_BLOCK":{"v":117,"fam":"ORE_COAL","route":"charcoal","name":"Block of Coal"},
+			 "ENCHANTED_COAL":{"v":2080,"fam":"ORE_COAL","route":"charcoal","name":"Enchanted Coal"},
+			 "ENCHANTED_COAL_BLOCK":{"v":332800,"fam":"ORE_COAL","route":"charcoal","name":"Enchanted Coal Block"}
+			}}""");
+		assertEquals("charcoal", now.route("COAL"));
+		Prices[] cur = {old};
+		Tracker t = new Tracker(() -> cur[0]);
+		t.start(0);
+		t.onSackMessage(List.of("  +1,000 Coal (Mining Sack)\n  +2 Enchanted Coal (Mining Sack)"), 30_000);
+		assertEquals(1000 + 320, t.sessionCoins, 1e-9);
+		History.Session saved = new History.Session();
+		saved.breakdown = new Breakdown();
+		saved.breakdown.addCount(Breakdown.ORE, "Coal", "", 500);
+		saved.breakdown.addCoins(Breakdown.ORE, "Coal", 500);
+		saved.coins = 700; // also earned 200 from something else
+		t.totalBreakdown.addCount(Breakdown.ORE, "Coal", "", 500);
+		t.totalBreakdown.addCoins(Breakdown.ORE, "Coal", 500);
+		t.totalCoins += 500;
+
+		double[] add = t.revalueAll("ORE_COAL", now, List.of(saved));
+		assertEquals(1000 * 13 + 2 * 2080 - 1320, add[0], 1e-9);
+		assertEquals(1000 * 13 + 2 * 2080, t.sessionCoins, 1e-9);
+		assertEquals(500 * 13 - 500 + 700, saved.coins, 1e-9);
+		assertEquals(1500 * 13 + 2 * 2080, t.totalCoins, 1e-9);
+		assertEquals(1000 * 13 + 2 * 2080, t.sessionBreakdown.total(Breakdown.ORE), 1e-9);
+		// Again: nothing more.
+		assertEquals(0, t.revalueAll("ORE_COAL", now, List.of(saved))[1], 1e-9);
+	}
 }

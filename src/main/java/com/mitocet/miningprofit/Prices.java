@@ -25,32 +25,37 @@ public final class Prices {
 
 	private final Map<String, Item> byName;
 	private final Map<String, Item> byId;
+	/** Route the site values a mining item by (e.g. COAL -> charcoal), when the values say it. */
+	private final Map<String, String> routes;
 	public final long timestamp;
 
-	private Prices(Map<String, Item> byName, Map<String, Item> byId, long timestamp) {
+	private Prices(Map<String, Item> byName, Map<String, Item> byId, Map<String, String> routes, long timestamp) {
 		this.byName = byName;
 		this.byId = byId;
+		this.routes = routes;
 		this.timestamp = timestamp;
 	}
 
-	public static final Prices EMPTY = new Prices(Map.of(), Map.of(), 0);
+	public static final Prices EMPTY = new Prices(Map.of(), Map.of(), Map.of(), 0);
 
 	public static Prices parse(String json) {
 		JsonObject root = JsonParser.parseString(json).getAsJsonObject();
 		Map<String, Item> byName = new HashMap<>();
 		Map<String, Item> byId = new HashMap<>();
+		Map<String, String> routes = new HashMap<>();
 		for (Map.Entry<String, JsonElement> e : root.getAsJsonObject("items").entrySet()) {
 			JsonObject o = e.getValue().getAsJsonObject();
 			String name = o.has("name") ? o.get("name").getAsString() : null;
 			Item item = new Item(e.getKey(), name, o.get("v").getAsDouble(), o.has("fam") ? o.get("fam").getAsString() : null);
 			byId.put(item.id, item);
+			if (o.has("route")) routes.put(item.id, o.get("route").getAsString());
 			if (name != null) {
 				// Mining items win a name clash: they are the ones counted from the sacks.
 				Item old = byName.get(key(name));
 				if (old == null || (!old.mining() && item.mining())) byName.put(key(name), item);
 			}
 		}
-		return new Prices(byName, byId, root.has("ts") ? root.get("ts").getAsLong() : 0);
+		return new Prices(byName, byId, routes, root.has("ts") ? root.get("ts").getAsLong() : 0);
 	}
 
 	public boolean loaded() {
@@ -77,6 +82,18 @@ public final class Prices {
 
 	public Item byId(String id) {
 		return byId.get(id);
+	}
+
+	/** The route an item is valued by (site's mod-values "route"), or null. */
+	public String route(String id) {
+		return routes.get(id);
+	}
+
+	/** Every item of a mining family (fam), e.g. ORE_COAL: Coal, Block of Coal, Enchanted… */
+	public java.util.List<Item> family(String family) {
+		java.util.List<Item> out = new java.util.ArrayList<>();
+		for (Item i : byId.values()) if (family.equals(i.family())) out.add(i);
+		return out;
 	}
 
 	/** Name as a lookup key: no colour codes, symbols or case. */

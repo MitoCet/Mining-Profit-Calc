@@ -68,6 +68,8 @@ public final class Config {
 	public Previous previous;
 	public Breakdown sessionBreakdown;
 	public Breakdown totalBreakdown;
+	/** Coal already valued again with the new rule (never as Enchanted Coal Block, 2026-11-29). */
+	public boolean coalRevalued;
 
 	/** A session ended because the game was closed. */
 	public static final class Previous {
