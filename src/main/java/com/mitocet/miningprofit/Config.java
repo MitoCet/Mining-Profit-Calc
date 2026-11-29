@@ -39,6 +39,8 @@ public final class Config {
 	public boolean keyCost;
 	/** Seconds with nothing earned after which the time stops (/kazanc bosta); 0 = never. */
 	public int idleSeconds = 90;
+	/** Hide [Sacks] messages from chat (/kazanc sackmesaj); the mod still reads them. */
+	public boolean hideSackMessages;
 	/** Hypixel API key for the sack check (/kazanc api). Stays only in this file on this computer. */
 	public String apiKey;
 	/** When the API key was saved (ms; 0 = unknown, saved before this was kept). A Development Key lasts 3 days. */

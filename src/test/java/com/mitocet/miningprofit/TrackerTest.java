@@ -510,4 +510,51 @@ class TrackerTest {
 		corpse(t, "UMBER", 32_000);
 		assertEquals(50000, t.sessionBreakdown.keyCoins, 1e-9);
 	}
+
+	@Test
+	void droppedAndPickedUpAgainIsNotCountedTwice() {
+		Tracker t = running();
+		t.onInventory(inv(), 0);
+		assertEquals(500 * 10, t.onInventory(inv("Glacite", 500), 1000), 1e-9);
+		// Q: 200 dropped on the ground (no menu open), picked up again 5 s later.
+		t.onInventory(inv("Glacite", 300), 2000);
+		assertEquals(0, t.onInventory(inv("Glacite", 500), 7000), 1e-9);
+		// Newly mined ones still count.
+		assertEquals(100 * 10, t.onInventory(inv("Glacite", 600), 8000), 1e-9);
+		assertEquals(600 * 10, t.sessionCoins, 1e-9);
+	}
+
+	@Test
+	void droppedFromOwnInventoryScreenIsNotCountedTwice() {
+		Tracker t = running();
+		t.onInventory(inv(), 0);
+		t.onInventory(inv("Glacite", 500), 1000);
+		// Dragged out of the E inventory onto the ground, picked up after it was closed.
+		t.onMenu(true, 2000, true);
+		t.onInventory(inv(), 2500);
+		t.onMenu(false, 3000, true);
+		assertEquals(0, t.onInventory(inv("Glacite", 500), 6000), 1e-9);
+		assertEquals(500 * 10, t.sessionCoins, 1e-9);
+	}
+
+	@Test
+	void putIntoChestIsNotADrop() {
+		Tracker t = running();
+		t.onInventory(inv(), 0);
+		t.onInventory(inv("Glacite", 500), 1000);
+		// Into a chest (other menu): leaving then is not a drop, and mined ones later count.
+		t.onMenu(true, 2000);
+		t.onInventory(inv(), 2500);
+		t.onMenu(false, 3000);
+		assertEquals(500 * 10, t.onInventory(inv("Glacite", 500), 10_000), 1e-9);
+	}
+
+	@Test
+	void droppedLongAgoCountsAgain() {
+		Tracker t = running();
+		t.onInventory(inv(), 0);
+		t.onInventory(inv("Glacite", 500), 1000);
+		t.onInventory(inv(), 2000);
+		assertEquals(500 * 10, t.onInventory(inv("Glacite", 500), 2000 + Tracker.DROP_MS + 1), 1e-9);
+	}
 }

@@ -127,6 +127,7 @@ public final class Tracker {
 		corpseItems.clear();
 		gained.clear();
 		lost.clear();
+		dropped.clear();
 		usedInSacks.clear();
 		movedFromSacks.clear();
 		counted.clear();
@@ -153,6 +154,7 @@ public final class Tracker {
 		corpseItems.clear();
 		gained.clear();
 		lost.clear();
+		dropped.clear();
 		usedInSacks.clear();
 		supercrafted.clear();
 		counted.clear();
@@ -492,6 +494,9 @@ public final class Tracker {
 	public static final long MOVED_MS = 2_000;
 	private int menusOpen;
 	private long menuClosedAt = -1;
+	// Menus other than the player's own inventory (E): items leaving then went into the menu, not onto the ground.
+	private int otherMenusOpen;
+	private long otherMenuClosedAt = -1;
 	private long worldChangedAt = -1;
 	// Item name key -> until when it is ignored.
 	private final Map<String, Long> movedFromSacks = new HashMap<>();
@@ -503,11 +508,52 @@ public final class Tracker {
 
 	/** Any menu (not chat) opened (true) or closed (false): the inventory changes are not mining. */
 	public void onMenu(boolean open, long now) {
+		onMenu(open, now, false);
+	}
+
+	/** As {@link #onMenu(boolean, long)}; {@code own} = the player's own inventory (E), from where items can be dropped. */
+	public void onMenu(boolean open, long now, boolean own) {
 		if (open) menusOpen++;
 		else if (menusOpen > 0) {
 			menusOpen--;
 			menuClosedAt = now;
 		}
+		if (own) return;
+		if (open) otherMenusOpen++;
+		else if (otherMenusOpen > 0) {
+			otherMenusOpen--;
+			otherMenuClosedAt = now;
+		}
+	}
+
+	// ---------- items dropped (Q) and picked up again ----------
+	// Idea from Skysoft (github.com/Akinsoft/Skysoft, LGPL-3.0, ProfitTrackerItemTracking): an item
+	// dropped and picked up again is not a new gain. Skysoft sees the drop key; here a mining item that
+	// left the inventory with no other menu open (not into a chest, sack, forge…) and comes back soon
+	// is the same item. Own code, no Skysoft code copied.
+	/** How long a mining item that left the inventory (dropped) is matched with one picked up. */
+	public static final long DROP_MS = 30_000;
+	// Item id -> count that left the inventory with no other menu open, and when.
+	private final Map<String, Change> dropped = new HashMap<>();
+
+	/** True when an item leaving the inventory now can only have been dropped on the ground. */
+	private boolean dropZone(long now) {
+		return otherMenusOpen == 0
+			&& (otherMenuClosedAt < 0 || now - otherMenuClosedAt > MENU_MS)
+			&& (worldChangedAt < 0 || now - worldChangedAt > WORLD_MS)
+			&& !sackMenuNow(now);
+	}
+
+	/** Of {@code count} of an item coming into the inventory, how many were dropped just before (picked up again). */
+	private double takeDropped(String id, double count, long now) {
+		Change c = dropped.get(id);
+		if (c == null || c.since < now - DROP_MS) return 0;
+		double n = Math.min(c.count, count);
+		put(dropped, id, c.count - n, c.since);
+		// Back in the inventory: not in the sacks either, so a sack message must not match it.
+		Change l = lost.get(id);
+		if (l != null) put(lost, id, l.count - Math.min(l.count, n), l.since);
+		return n;
 	}
 
 	/** The player went to another world/server: the inventory is sent again, start over. */
@@ -613,7 +659,13 @@ public final class Tracker {
 				// Mining items count as they come in (crafting between their forms nets out above),
 				// and not again when they go into the sacks (the "lost" pool below). Stash ones too.
 				if (d > 0 && running() && !busy && !movedFromSacks(item, now)) {
-					earned += earnInventory(item, count, now);
+					double back = takeDropped(item.id(), count, now);
+					if (count - back > 1e-9) earned += earnInventory(item, count - back, now);
+				}
+				if (d < 0 && dropZone(now)) {
+					Change dc = dropped.get(e.getKey());
+					double sum = (dc == null || dc.since < now - DROP_MS ? 0 : dc.count) + count;
+					dropped.put(e.getKey(), new Change(sum, now));
 				}
 				Map<String, Change> pool = d > 0 ? gained : lost;
 				Change c = pool.get(e.getKey());
@@ -639,6 +691,9 @@ public final class Tracker {
 		if (c != null) {
 			used = Math.min(c.count, amount);
 			put(lost, item.id(), c.count - used, c.since);
+			// Went into the sacks, so it was not dropped.
+			Change dc = dropped.get(item.id());
+			if (dc != null) put(dropped, item.id(), dc.count - Math.min(dc.count, used), dc.since);
 		}
 		if (used >= amount || item.value() <= 0) return used;
 		double value = (amount - used) * item.value();
@@ -683,6 +738,7 @@ public final class Tracker {
 		gained.values().removeIf((c) -> c.since < now - INVENTORY_MS);
 		counted.values().removeIf((c) -> c.since < now - INVENTORY_MS);
 		lost.values().removeIf((c) -> c.since < now - INVENTORY_MS);
+		dropped.values().removeIf((c) -> c.since < now - DROP_MS);
 		for (List<Used> list : usedInSacks.values()) list.removeIf((u) -> u.since < now - INVENTORY_MS);
 	}
 

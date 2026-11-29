@@ -34,6 +34,7 @@ Sonraki sürümler için elle indirmek gerekmez: oyunda `/kazanc update` yaz. Ye
 | `/kazanc kontrol` | Sack sayılarını Hypixel API ile karşılaştırır (aşağıya bak) |
 | `/kazanc update` | Yeni sürüm varsa indirilsin mi diye sorar, [Evet]'e basınca indirir; oyunu kapatıp açınca yeni sürüm yüklenir (eski jar kendiliğinden silinir). `/kazanc update bildirim`: SkyBlock'a ilk girişte yeni sürüm haberini açar/kapatır |
 | `/kazanc bosta [sn]` | Kaç saniye kazanç gelmezse sürenin duracağını gösterir / ayarlar (varsayılan 90, 0 = hiç durmasın) |
+| `/kazanc sackmesaj` | [Sacks] mesajlarını sohbette gizler / gösterir (mod gizliyken de okur ve sayar; menüde 'Sack mesajları' butonu) |
 
 Kutu session çalışırken görünür. T ile sohbeti açınca kutuyu fareyle basılı tutup sürükleyebilir, sağ alt köşesinden çekerek büyütüp küçültebilir, üstteki **Session** / **Toplam** yazısına tıklayarak sekme değiştirebilirsin. Sağ üstteki **[+]** / **[-]** kutuyu büyütür ya da küçültür.
 
@@ -75,6 +76,7 @@ Sitede Forge planı sekmesinde boş slotlar için plan yap (öneri gelir, deği�
 - Compact'tan düşen Enchanted itemler ve Pristine'den düşen Flawed gemler kendi değerleriyle sayılır (sack'e de envantere de düşse).
 - **Sack menüsünden koyulan/alınanlar sayılmaz:** bir Sack menüsü açıkken ve kapandıktan 10 saniye sonrasına kadar gelen sack değişimleri kazanç değildir.
 - **`/craft` ile yapılanlar sayılmaz:** "You Supercrafted ..." mesajından sonraki 30 saniyede gelen ilk sack mesajında o item kazanç sayılmaz.
+- **Yere atıp geri almak:** Q ile (ya da envanterden sürükleyip) yere atılan bir mining itemi 30 saniye içinde geri alınırsa yeniden sayılmaz. Fikir Skysoft'tan (github.com/Akinsoft/Skysoft, LGPL-3.0), kod bizim.
 - **Boşta süre durur:** 90 saniye (`/kazanc bosta` ile değişir) hiç kazanç gelmezse süre durur, kutuda "⏸ Boşta, süre durdu" yazar; ilk kazançta kendiliğinden devam eder. Saatlik sadece aktif süreye göre hesaplanır.
 - **Corpse'lar ve anahtarlar:** `/kazanc anahtar` kapalıyken (varsayılan) sadece Lapis corpse loot'u sayılır (anahtar istemez); Tungsten/Umber/Vanguard corpse loot'u kazanca girmez (sack'e girse de sayılmaz). Açıkken bütün corpse loot'u sayılır ve kullanılan Tungsten/Umber/Skeleton Key'ler (kullanıldıkları andaki değerle) kazançtan düşülür; büyük kutuda Corpse Loot altında "Anahtar: ..." satırı çıkar. Resourceful perk'i anahtarı kurtarırsa anahtar düşülmez ama loot yine sayılır. Ayar geriye dönüktür: açıp kapatınca toplam da değişir. Bu değişiklikten önce sayılan corpse loot'u türünü bilmediği için hep sayılı kalır. Diğer harcamalar düşülmez.
 

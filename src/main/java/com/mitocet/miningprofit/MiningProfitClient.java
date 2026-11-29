@@ -137,8 +137,15 @@ public final class MiningProfitClient implements ClientModInitializer {
 		});
 		pool.scheduleAtFixedRate(() -> refreshPrices(), 0, PRICE_REFRESH_MIN, TimeUnit.MINUTES);
 
+		// [Sacks] messages can be hidden from chat (/kazanc sackmesaj, idea from Skysoft's 'Hide Sacks
+		// Messages', github.com/Akinsoft/Skysoft, LGPL-3.0): they are still read, from GAME_CANCELED.
+		ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> overlay || !hiddenSackMessage(message));
 		ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
 			if (!overlay) onMessage(message);
+		});
+		ClientReceiveMessageEvents.GAME_CANCELED.register((message, overlay) -> {
+			// Only the ones hidden for this setting: what other mods hide is left as before.
+			if (!overlay && hiddenSackMessage(message)) onMessage(message);
 		});
 
 		// /pickupstash (typed or clicked in chat): what it brings into the inventory is from the stash.
@@ -165,12 +172,16 @@ public final class MiningProfitClient implements ClientModInitializer {
 			// Any menu but chat: what comes into the inventory meanwhile is not mined (ores).
 			// A screen is initialised again on resize, so each one is counted once.
 			if (!(screen instanceof ChatScreen) && openMenus.add(screen)) {
-				tracker.onMenu(true, System.currentTimeMillis());
-				if (config.debugLog) debug.simple("menu-open", System.currentTimeMillis());
+				// The own inventory (E): items can be dropped from it (dropped and picked up again is not a gain).
+				boolean own = screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen
+					|| screen instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+				String kind = own ? "ownmenu" : "menu";
+				tracker.onMenu(true, System.currentTimeMillis(), own);
+				if (config.debugLog) debug.simple(kind + "-open", System.currentTimeMillis());
 				ScreenEvents.remove(screen).register((s) -> {
 					openMenus.remove(s);
-					tracker.onMenu(false, System.currentTimeMillis());
-					if (config.debugLog) debug.simple("menu-close", System.currentTimeMillis());
+					tracker.onMenu(false, System.currentTimeMillis(), own);
+					if (config.debugLog) debug.simple(kind + "-close", System.currentTimeMillis());
 				});
 			}
 			// An ender chest page, backpack or vault: its items count for the shopping list while it is open.
@@ -394,6 +405,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 				.then(ClientCommands.literal("anahtar").executes((c) -> {
 					return say(c, toggleKeyCost());
 				}))
+				.then(ClientCommands.literal("sackmesaj").executes((c) -> say(c, toggleSackMessages())))
 				.then(ClientCommands.literal("bosta")
 					.executes((c) -> say(c, config.idleSeconds > 0
 						? config.idleSeconds + " sn kazanç gelmezse süre durur, ilk kazançta devam eder. Değiştirmek için /kazanc bosta <sn> (0 = hiç durmasın)."
@@ -1120,6 +1132,20 @@ public final class MiningProfitClient implements ClientModInitializer {
 	}
 
 	/** Oto düzelt in the menu: missing items are added on their own and the API is checked ~3 min after a server change. */
+	/** A [Sacks] message while the setting hides them from chat (/kazanc sackmesaj). */
+	private boolean hiddenSackMessage(Component message) {
+		return config.hideSackMessages && Tracker.strip(message.getString()).trim().startsWith("[Sacks]");
+	}
+
+	/** Flips whether [Sacks] messages are shown in chat (/kazanc sackmesaj). They are read either way. */
+	private String toggleSackMessages() {
+		config.hideSackMessages = !config.hideSackMessages;
+		save();
+		return config.hideSackMessages
+			? "[Sacks] mesajları artık sohbette görünmüyor, mod yine okuyor. Geri açmak için /kazanc sackmesaj."
+			: "[Sacks] mesajları sohbette görünüyor.";
+	}
+
 	/** Flips the corpse key setting (/kazanc anahtar and the button in /kazanc gecmis). */
 	private String toggleKeyCost() {
 		config.keyCost = !config.keyCost;

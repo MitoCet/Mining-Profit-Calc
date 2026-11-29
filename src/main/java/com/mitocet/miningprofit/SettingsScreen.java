@@ -30,6 +30,7 @@ public final class SettingsScreen extends Screen {
 	private Button tab;
 	private Button stopped;
 	private Button keyCost;
+	private Button sackMsg;
 	private Button autoFix;
 	private Button idle;
 	private Button idleDown;
@@ -154,6 +155,8 @@ public final class SettingsScreen extends Screen {
 			"Okunan mesajları config klasöründeki kayıt dosyasına yazar (/kazanc kayit).", (b) -> run("kayit"));
 		add(colX[2], top + 30 + 5 * ROW, colW, Component.literal("Yardım (komut listesi)"),
 			"Bütün komutları sohbete yazar (/kazanc help).", (b) -> runInChat("help"));
+		sackMsg = add(colX[2], top + 30 + 6 * ROW, colW, Component.empty(),
+			"[Sacks] mesajları sohbette görünsün mü (/kazanc sackmesaj). Gizliyken de mod okur ve sayar.", (b) -> run("sackmesaj"));
 
 		// Bottom.
 		int y = height - 26;
@@ -199,6 +202,7 @@ public final class SettingsScreen extends Screen {
 		keyDelete.active = mod.hasApiKey();
 		notify.setMessage(onOff("Güncelleme haberi", mod.config.updateNotify));
 		log.setMessage(onOff("Hata kaydı", mod.config.debugLog));
+		sackMsg.setMessage(Component.literal("Sack mesajları: " + (mod.config.hideSackMessages ? "Gizli" : "Görünür")));
 		list.setMessage(onOff("Liste", mod.config.listVisible && mod.shoppingList != null));
 		list.active = mod.shoppingList != null;
 		listRefresh.active = mod.shoppingList != null && mod.hasApiKey();
