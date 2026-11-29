@@ -60,6 +60,10 @@ public final class Replay {
 					t.onMenu(kind.equals("menu-open"), now);
 					continue;
 				}
+				case "ownmenu-open", "ownmenu-close" -> {
+					t.onMenu(kind.equals("ownmenu-open"), now, true);
+					continue;
+				}
 				case "world" -> {
 					t.onWorldChange(now);
 					continue;

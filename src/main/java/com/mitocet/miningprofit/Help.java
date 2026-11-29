@@ -30,7 +30,7 @@ public final class Help {
 			new Entry("bitir", "/kazanc bitir", "Session'ı bitirir ve sıfırlar",
 				"Durdurur, özeti (kazanç, süre, saatlik) sohbete yazar, session'ı geçmişe kaydeder (/kazanc gecmis) ve sıfırlar. Kazancı olmayan session kaydedilmez. Yeni session kendiliğinden başlamaz. API anahtarı varsa sack kontrolü de yapılır. Session açıkken oyunu kapatırsan (ya da oyun çökerse) aynısı kendiliğinden olur: sonraki açışta özet sohbete yazılır, API anahtarı varsa önceki session'ın sack kontrolü kendiliğinden yapılır; yeni session yine /kazanc baslat ile başlar."),
 			new Entry("", "/kazanc", "Ayar menüsü: her komutun butonu",
-				"Bütün komutlar ve ayarlar butonlarla: üstte Session ve Toplam özeti; Forge planı: Panodan yükle, Yenile, Liste (göster/gizle), Planı sil; Başlat, Durdur/Devam, Bitir, Geçmiş, Sack kontrolü, Uyarılar; kutu boyu, sekme, durmuşken kutu, anahtarlı corpse, oto düzelt, boşta durma (−/+ 30 sn); API anahtarı (kutuya yapıştır, Kaydet), fiyat yenileme, güncelleme, güncelleme haberi, hata kaydı, yardım, hepsini sil. Butonlar aynı komutları çalıştırır, cevap sohbete yazılır; fareyi butonun üstünde tutunca ne yaptığı yazar. Kısayol tuşu: Ayarlar → Kontroller → Tuş atamaları → Mining Profit Calc → 'Kazanç menüsü' (varsayılan boş)."),
+				"Bütün komutlar ve ayarlar butonlarla: üstte Session ve Toplam özeti; Forge planı: Panodan yükle, Yenile, Liste (göster/gizle), Planı sil; Başlat, Durdur/Devam, Bitir, Geçmiş, Sack kontrolü, Uyarılar; kutu boyu, sekme, durmuşken kutu, anahtarlı corpse, oto düzelt, boşta durma (−/+ 30 sn); API anahtarı (kutuya yapıştır, Kaydet), fiyat yenileme, güncelleme, güncelleme haberi, hata kaydı, yardım, sack mesajları (görünür/gizli), hepsini sil. Butonlar aynı komutları çalıştırır, cevap sohbete yazılır; fareyi butonun üstünde tutunca ne yaptığı yazar. Kısayol tuşu: Ayarlar → Kontroller → Tuş atamaları → Mining Profit Calc → 'Kazanç menüsü' (varsayılan boş)."),
 			new Entry("ozet", "/kazanc ozet", "Session ve Toplam özeti",
 				"Session ve Toplam kazancı, süresi ve saatliği sohbete yazar (eskiden sadece /kazanc yazınca çıkıyordu)."),
 			new Entry("gecmis", "/kazanc gecmis", "Session geçmişi menüsü",
@@ -53,6 +53,8 @@ public final class Help {
 				"Bu kadar saniye hiç kazanç gelmezse süre durur, ilk kazançta devam eder; saatlik sadece aktif süreyle hesaplanır. Varsayılan 90, 0 = hiç durmasın. Sayı yazmazsan şu anki ayarı söyler."),
 			new Entry("anahtar", "/kazanc anahtar", "Anahtarlı corpse'ları say, anahtarı düş (aç/kapa)",
 				"Kapalıyken (varsayılan) sadece Lapis corpse loot'u sayılır. Açıkken Tungsten/Umber/Vanguard corpse loot'u da sayılır ve kullanılan Tungsten/Umber/Skeleton Key'ler kazançtan düşülür (büyük kutuda Corpse Loot altında). Resourceful anahtarı kurtarırsa düşülmez. Geriye dönük: açıp kapatınca toplam da değişir. /kazanc menüsündeki ve /kazanc gecmis'teki \"Anahtarlı corpse\" butonu da aynı ayarı açıp kapatır."),
+			new Entry("sackmesaj", "/kazanc sackmesaj", "[Sacks] mesajlarını sohbette gizle/göster",
+				"Açınca Hypixel'in 30 saniyede bir gelen [Sacks] mesajları sohbette görünmez; mod onları yine okur ve sayar, sadece sohbet temiz kalır. Tekrar yazınca geri gelir. Menüde 'Sack mesajları' butonu."),
 			new Entry("fiyat", "/kazanc fiyat", "Fiyatları hemen yenile",
 				"Değerler siteden yeniden alınır (normalde 15 dakikada bir kendiliğinden yenilenir). Bitince sohbete 'Fiyatlar yenilendi' (item sayısı, verinin yaşı) ya da hata yazılır. Eski fiyat kullanılıyorsa kutuda '⚠ Fiyatlar güncel değil' yazar."))),
 		new Group("Forge planı", List.of(
@@ -76,6 +78,6 @@ public final class Help {
 	public static final List<String> NOTES = List.of(
 		"Sayılır: sack mesajlarındaki mining itemleri ve gemler, frozen corpse loot'u (anahtar ayarı kapalıyken sadece Lapis), envantere düşen her mining itemi (sack doluyken, /pickupstash ile…).",
 		"Oyunu kapatınca session biter ve geçmişe kaydedilir; sonraki açışta SkyBlock'a girince özeti ve sack kontrolü gelir, yeni session /kazanc baslat ile başlar.",
-		"Sayılmaz: envanterden ya da Sack menüsünden sack'e koyulanlar, /craft ile yapılanlar, sack'ten alınanlar.",
+		"Sayılmaz: envanterden ya da Sack menüsünden sack'e koyulanlar, /craft ile yapılanlar, sack'ten alınanlar, Q ile yere atıp 30 sn içinde geri aldıkların.",
 		"Değerler sitedeki Mining sekmesinin en kârlı yoluyla hesaplanır. Kutuyu T ile sohbeti açıp sürükleyebilir, köşesinden büyütebilirsin.");
 }
