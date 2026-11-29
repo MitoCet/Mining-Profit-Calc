@@ -19,6 +19,21 @@ public final class History {
 	/** Newest last. */
 	public List<Session> sessions = new ArrayList<>();
 
+	/**
+	 * Mining method tags (Mito, 2026-11-29): names typed in the tag menu, in the order added. A
+	 * config from before tags has none saved, so it starts with Mito's examples.
+	 */
+	public List<String> tags = new ArrayList<>(List.of("BP5 Gemstone → Mineshaft", "Dwarven Metals", "Coal mining"));
+	/** Tag of the session running now; saved with it when it ends. null = none. */
+	public String liveTag;
+	/** The history menu's filter: null = every session, {@link #UNTAGGED} = only untagged, else a tag. */
+	public String filter;
+
+	/** Filter value for the sessions with no tag. */
+	public static final String UNTAGGED = "";
+	/** Longest tag name. */
+	public static final int TAG_MAX = 40;
+
 	public static final class Session {
 		/** When it started (ms); also its id. */
 		public long start;
@@ -30,6 +45,8 @@ public final class History {
 		public Breakdown breakdown = new Breakdown();
 		/** The last API sack check of this session; null = none. */
 		public Check check;
+		/** Mining method tag (one per session); null = none. */
+		public String tag;
 	}
 
 	/** What an API sack check found. */
@@ -185,6 +202,110 @@ public final class History {
 		return null;
 	}
 
+	// ---------- mining method tags ----------
+
+	private List<String> tagList() {
+		if (tags == null) tags = new ArrayList<>();
+		return tags;
+	}
+
+	/** The tag of this name as already saved (any case), or null. */
+	public String findTag(String name) {
+		if (name == null) return null;
+		String n = name.trim();
+		for (String t : tagList()) if (t.equalsIgnoreCase(n)) return t;
+		return null;
+	}
+
+	/** Cleans a typed name: trimmed, spaces squeezed, cut to {@link #TAG_MAX}; null if empty. */
+	public static String cleanTag(String name) {
+		if (name == null) return null;
+		String n = name.trim().replaceAll("\\s+", " ");
+		if (n.length() > TAG_MAX) n = n.substring(0, TAG_MAX).trim();
+		return n.isEmpty() ? null : n;
+	}
+
+	/** Adds a tag (or finds the same one in any case); returns its saved name, null if the name is empty. */
+	public String addTag(String name) {
+		String n = cleanTag(name);
+		if (n == null) return null;
+		String have = findTag(n);
+		if (have != null) return have;
+		tagList().add(n);
+		return n;
+	}
+
+	/** Renames a tag on every session, the running one and the filter. False if empty or the new name is another tag. */
+	public boolean renameTag(String old, String name) {
+		String n = cleanTag(name);
+		int i = tagList().indexOf(old);
+		if (n == null || i < 0) return false;
+		String other = findTag(n);
+		if (other != null && !other.equals(old)) return false;
+		tags.set(i, n);
+		for (Session s : sessions) if (old.equals(s.tag)) s.tag = n;
+		if (old.equals(liveTag)) liveTag = n;
+		if (old.equals(filter)) filter = n;
+		return true;
+	}
+
+	/** Deletes a tag: the sessions stay, only untagged. */
+	public void removeTag(String name) {
+		tagList().remove(name);
+		for (Session s : sessions) if (name.equals(s.tag)) s.tag = null;
+		if (name.equals(liveTag)) liveTag = null;
+		if (name.equals(filter)) filter = null;
+	}
+
+	/** Saved sessions with this tag. */
+	public int tagCount(String name) {
+		int n = 0;
+		for (Session s : sessions) if (name.equals(s.tag)) n++;
+		return n;
+	}
+
+	/** Whether a session (null tag = untagged) passes a filter (null = all). */
+	public static boolean matches(String tag, String filter) {
+		if (filter == null) return true;
+		if (filter.equals(UNTAGGED)) return tag == null || tag.isEmpty();
+		return filter.equals(tag);
+	}
+
+	/** What a filter is called in the menu. */
+	public static String filterName(String filter) {
+		return filter == null ? "Hepsi" : filter.equals(UNTAGGED) ? "Etiketsiz" : filter;
+	}
+
+	/** The filter, or null (all) if its tag was deleted meanwhile. */
+	public String activeFilter() {
+		if (filter == null || filter.equals(UNTAGGED) || tagList().contains(filter)) return filter;
+		filter = null;
+		return null;
+	}
+
+	/** Earnings, counted time and number of sessions of a group (keys as /kazanc anahtar). */
+	public record Sum(double coins, long ms, int count) {
+		public double perHour() {
+			return Tracker.perHour(coins, ms);
+		}
+	}
+
+	/** Adds up the sessions ({@code live} may be null) that pass the filter. */
+	public Sum sum(String filter, Session live, boolean keys) {
+		double c = 0;
+		long ms = 0;
+		int n = 0;
+		List<Session> all = new ArrayList<>(sessions);
+		if (live != null) all.add(live);
+		for (Session s : all) {
+			if (!matches(s.tag, filter)) continue;
+			c += Tracker.net(s.coins, s.breakdown, keys);
+			ms += s.ms;
+			n++;
+		}
+		return new Sum(c, ms, n);
+	}
+
 	/** Newest first, for the menu. */
 	public List<Session> newestFirst() {
 		List<Session> out = new ArrayList<>(sessions);
@@ -308,6 +429,7 @@ public final class History {
 		double coins = Tracker.net(s.coins, s.breakdown, keys);
 		Breakdown bd = s.breakdown.view(keys);
 		out.add(Line.of(title, HEAD));
+		out.add(new Line("Yöntem: " + (s.tag != null && !s.tag.isEmpty() ? "§d" + s.tag : "§7etiket yok (Etiket butonu)"), "", TEXT, TEXT));
 		out.add(Line.kv("Kazanç", Format.count(coins), GOOD));
 		out.add(Line.kv("Saatlik", Format.count(Tracker.perHour(coins, s.ms)), TEXT));
 		out.add(Line.of("", TEXT));

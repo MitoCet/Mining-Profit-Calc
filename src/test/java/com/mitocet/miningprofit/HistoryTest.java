@@ -169,4 +169,65 @@ class HistoryTest {
 		for (History.Line l : out) if (l.color() == History.CAT && !l.right().isEmpty()) sum += Double.parseDouble(l.right().replace(".", ""));
 		assertEquals(c.diffCoins, sum, 3);
 	}
+
+	/** Mining method tags (Mito, 2026-11-29): filter + total/per hour of one method, rename, delete. */
+	@Test
+	void tagsFilterAndSum() {
+		Tracker t = tracker();
+		History h = new History();
+		assertEquals(List.of("BP5 Gemstone → Mineshaft", "Dwarven Metals", "Coal mining"), h.tags);
+		History.Session a = session(t, 1_000, "TUNGSTEN", 10);          // 1000, 10 min
+		History.Session b = session(t, 2_000_000, "ROUGH_RUBY_GEM", 40); // 200, 10 min
+		History.Session c = session(t, 4_000_000, "TUNGSTEN", 5);       // 500, 10 min
+		h.sessions.addAll(List.of(a, b, c));
+		for (History.Session x : h.sessions) x.ms = 600_000;
+		a.tag = "Dwarven Metals";
+		c.tag = "Dwarven Metals";
+		b.tag = h.addTag("  bp5 gemstone →   mineshaft ");
+		assertEquals("BP5 Gemstone → Mineshaft", b.tag);
+		assertEquals(3, h.tags.size());
+
+		History.Sum s = h.sum("Dwarven Metals", null, false);
+		assertEquals(1500, s.coins(), 1e-9);
+		assertEquals(1_200_000, s.ms());
+		assertEquals(2, s.count());
+		assertEquals(4500, s.perHour(), 1e-6);
+		assertEquals(1700, h.sum(null, null, false).coins(), 1e-9);
+		assertEquals(0, h.sum(History.UNTAGGED, null, false).count());
+
+		// The running session counts in its method's total.
+		History.Session live = t.record(4_000_000);
+		live.coins = 300;
+		live.ms = 600_000;
+		live.tag = "Dwarven Metals";
+		assertEquals(1800, h.sum("Dwarven Metals", live, false).coins(), 1e-9);
+
+		h.filter = "Dwarven Metals";
+		h.liveTag = "Dwarven Metals";
+		assertTrue(h.renameTag("Dwarven Metals", "Metals"));
+		assertEquals("Metals", a.tag);
+		assertEquals("Metals", h.filter);
+		assertEquals("Metals", h.liveTag);
+		assertTrue(!h.renameTag("Metals", "coal MINING"));
+
+		h.removeTag("Metals");
+		assertEquals(3, h.sessions.size());
+		assertEquals(null, a.tag);
+		assertEquals(null, h.filter);
+		assertEquals(null, h.liveTag);
+		assertEquals(2, h.sum(History.UNTAGGED, null, false).count());
+		assertTrue(History.matches(null, History.UNTAGGED));
+		assertTrue(!History.matches("Coal mining", History.UNTAGGED));
+	}
+
+	/** A config saved before tags gets the starting list; a list emptied by hand stays empty. */
+	@Test
+	void tagsFromOldConfig() {
+		com.google.gson.Gson g = new com.google.gson.Gson();
+		History old = g.fromJson("{\"sessions\":[{\"start\":5,\"coins\":10}]}", History.class);
+		assertEquals(3, old.tags.size());
+		assertEquals(null, old.sessions.get(0).tag);
+		History empty = g.fromJson("{\"sessions\":[],\"tags\":[]}", History.class);
+		assertEquals(0, empty.tags.size());
+	}
 }

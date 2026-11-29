@@ -362,6 +362,16 @@ public final class MiningProfitClient implements ClientModInitializer {
 					pendingScreen = () -> new HistoryScreen(this);
 					return Command.SINGLE_SUCCESS;
 				}))
+				.then(ClientCommands.literal("etiket")
+					// Mining method tag of the running session (Mito, 2026-11-29); saved sessions are tagged in /kazanc gecmis.
+					.executes((c) -> {
+						lastSrc = c.getSource();
+						if (!hasLiveSession(System.currentTimeMillis())) return say(c, noLiveTagText());
+						pendingScreen = () -> new TagScreen(this, null, TagScreen.Mode.LIVE);
+						return Command.SINGLE_SUCCESS;
+					})
+					.then(ClientCommands.argument("ad", com.mojang.brigadier.arguments.StringArgumentType.greedyString()).executes((c) ->
+						say(c, setLiveTag(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "ad"))))))
 				.then(ClientCommands.literal("sekme").executes((c) -> {
 					config.sessionTab = !config.sessionTab;
 					save();
@@ -1081,6 +1091,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 		History.Session rec = tracker.record(now);
 		tracker.end(now);
 		History.Session saved = null;
+		rec.tag = config.history.liveTag;
+		config.history.liveTag = null;
 		if (rec.coins > 0) {
 			rec.check = config.liveCheck;
 			config.history.sessions.add(rec);
@@ -1110,6 +1122,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	public History.Session liveRecord(long now) {
 		History.Session r = tracker.record(now);
 		r.check = config.liveCheck;
+		r.tag = config.history.liveTag;
 		return r;
 	}
 
@@ -1163,6 +1176,38 @@ public final class MiningProfitClient implements ClientModInitializer {
 		String msg = toggleKeyCost();
 		FabricClientCommandSource src = menuSource();
 		if (src != null) say(src, msg);
+	}
+
+	private static String noLiveTagText() {
+		return "Süren session yok. Yeni session'a /kazanc baslat'tan sonra etiket koyabilirsin; kayıtlı sessionlara /kazanc gecmis → Etiket.";
+	}
+
+	/** /kazanc etiket <ad>: tags the running session (a new name is added to the list); "yok" takes it off. */
+	private String setLiveTag(String name) {
+		History h = config.history;
+		String n = History.cleanTag(name);
+		if (n == null || n.equalsIgnoreCase("yok")) {
+			h.liveTag = null;
+			save();
+			return "Şu anki session'ın etiketi kaldırıldı.";
+		}
+		boolean isNew = h.findTag(n) == null;
+		String tag = h.addTag(n);
+		h.liveTag = tag;
+		save();
+		return "Şu anki session'ın yöntemi: §d" + tag + "§r" + (isNew ? " (yeni etiket eklendi)" : "") + ". Session bitince bu etiketle kaydedilir.";
+	}
+
+	/** Tag of a session in the menu: null rec = the running one; null tag = none. */
+	public void menuSetTag(History.Session rec, String tag) {
+		if (rec == null) config.history.liveTag = tag;
+		else rec.tag = tag;
+		save();
+	}
+
+	/** Saves after the tag list changed (added, renamed, deleted) or the filter. */
+	public void menuTagsChanged() {
+		save();
 	}
 
 	/** A click on a family in /kazanc gecmis: its hand-put items off Düzelt, or counted again. */

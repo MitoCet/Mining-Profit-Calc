@@ -34,6 +34,10 @@ public final class HistoryScreen extends Screen {
 	private Button deleteButton;
 	private Button autoFixButton;
 	private Button keyCostButton;
+	private Button tagButton;
+	private Button filterButton;
+	/** The list starts lower than the details: the method filter button sits above it. */
+	private int listTop;
 	/** The detail lines drawn last and the first one shown, for clicks on a family (hand-put items). */
 	private List<History.Line> shownLines = List.of();
 	private int shownStart;
@@ -69,7 +73,14 @@ public final class HistoryScreen extends Screen {
 		top = 32;
 		bottom = height - 32;
 		listBottom = height - 80;
+		listTop = top + 24;
 		int y = height - 26;
+		// Mining method filter (Mito, 2026-11-29): only that tag's sessions, with their total and per hour.
+		filterButton = addRenderableWidget(Button.builder(filterText(), (b) ->
+			Minecraft.getInstance().gui.setScreen(new TagScreen(mod, null, TagScreen.Mode.FILTER, this)))
+			.pos(listX, top).size(listW, 20).build());
+		filterButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+			"Sadece bir yöntemin (etiketin) sessionlarını göster; üstte o yöntemin toplam kazancı, süresi ve saatliği yazar.")));
 		// Same setting as /kazanc anahtar; the list and details are drawn with it every frame,
 		// so the totals change at once (retroactive).
 		keyCostButton = addRenderableWidget(Button.builder(keyCostText(), (b) -> {
@@ -83,19 +94,33 @@ public final class HistoryScreen extends Screen {
 		addRenderableWidget(Button.builder(Component.literal("§cHepsini sil (sıfırla)"),
 			(b) -> Minecraft.getInstance().gui.setScreen(confirmAllScreen())).pos(listX, y).size(listW, 20).build());
 		int gap = 4;
-		int bw = (detailW - 3 * gap) / 4;
+		int bw = (detailW - 4 * gap) / 5;
+		tagButton = addRenderableWidget(Button.builder(Component.literal("Etiket"), (b) -> {
+			if (chosen == LIVE) Minecraft.getInstance().gui.setScreen(new TagScreen(mod, null, TagScreen.Mode.LIVE, this));
+			else {
+				History.Session s = chosenSession();
+				if (s != null) Minecraft.getInstance().gui.setScreen(new TagScreen(mod, s, TagScreen.Mode.SESSION, this));
+			}
+		}).pos(detailX, y).size(bw, 20).build());
+		tagButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+			"Seçili session'a yöntem etiketi koy (BP5 Gemstone → Mineshaft, Dwarven Metals…). Süren session bitince etiketiyle kaydedilir.")));
 		fixButton = addRenderableWidget(Button.builder(Component.literal("Düzelt"), (b) -> {
 			mod.menuFix(chosenSession());
-		}).pos(detailX, y).size(bw, 20).build());
+		}).pos(detailX + (bw + gap), y).size(bw, 20).build());
 		checkButton = addRenderableWidget(Button.builder(Component.literal("Kontrol et"), (b) -> {
 			mod.menuCheck();
-		}).pos(detailX + (bw + gap), y).size(bw, 20).build());
+		}).pos(detailX + 2 * (bw + gap), y).size(bw, 20).build());
 		deleteButton = addRenderableWidget(Button.builder(Component.literal("§cSil"), (b) -> {
 			History.Session s = chosenSession();
 			if (s != null) Minecraft.getInstance().gui.setScreen(confirmDelete(s));
-		}).pos(detailX + 2 * (bw + gap), y).size(bw, 20).build());
+		}).pos(detailX + 3 * (bw + gap), y).size(bw, 20).build());
 		addRenderableWidget(Button.builder(Component.literal("Kapat"), (b) -> Minecraft.getInstance().gui.setScreen(null))
-			.pos(detailX + 3 * (bw + gap), y).size(detailW - 3 * (bw + gap), 20).build());
+			.pos(detailX + 4 * (bw + gap), y).size(detailW - 4 * (bw + gap), 20).build());
+	}
+
+	private Component filterText() {
+		String f = mod.history().activeFilter();
+		return Component.literal("Yöntem: " + (f == null ? "Hepsi" : (f.equals(History.UNTAGGED) ? "§7" : "§d") + History.filterName(f)));
 	}
 
 	private Component keyCostText() {
@@ -132,11 +157,12 @@ public final class HistoryScreen extends Screen {
 				+ Format.count(total) + " → " + Format.count(Math.max(0, total - coins)) + " olur. Geri alınamaz."));
 	}
 
-	/** The rows of the list: null = the session running now. */
+	/** The rows of the list (only the chosen method's): null = the session running now. */
 	private List<History.Session> entries(long now) {
 		List<History.Session> out = new ArrayList<>();
-		if (mod.hasLiveSession(now)) out.add(null);
-		out.addAll(mod.history().newestFirst());
+		String f = mod.history().activeFilter();
+		if (mod.hasLiveSession(now) && History.matches(mod.history().liveTag, f)) out.add(null);
+		for (History.Session s : mod.history().newestFirst()) if (History.matches(s.tag, f)) out.add(s);
 		return out;
 	}
 
@@ -165,6 +191,8 @@ public final class HistoryScreen extends Screen {
 		fixButton.setMessage(Component.literal(missing > 0 ? "Düzelt: +" + Format.coins(missing) : "Düzelt"));
 		checkButton.active = mod.canCheck(live ? null : sel);
 		deleteButton.active = !live && sel != null;
+		tagButton.active = sel != null;
+		filterButton.setMessage(filterText());
 
 		super.extractRenderState(g, mouseX, mouseY, a);
 
@@ -172,19 +200,29 @@ public final class HistoryScreen extends Screen {
 		g.centeredText(font, title, width / 2, 8, History.HEAD);
 		long totalMs = mod.tracker.totalMs(now);
 		// Overall hourly profit: Toplam coins over Toplam active time (same as the HUD's Toplam tab).
-		g.centeredText(font, Component.literal("Toplam: " + Format.count(total) + " coin · " + Format.time(totalMs)
-			+ " · §e" + Format.coins(Tracker.perHour(total, totalMs)) + "/sa§r · " + mod.history().sessions.size() + " session"),
-			width / 2, 19, History.MUTED);
+		String filter = mod.history().activeFilter();
+		if (filter == null) {
+			g.centeredText(font, Component.literal("Toplam: " + Format.count(total) + " coin · " + Format.time(totalMs)
+				+ " · §e" + Format.coins(Tracker.perHour(total, totalMs)) + "/sa§r · " + mod.history().sessions.size() + " session"),
+				width / 2, 19, History.MUTED);
+		} else {
+			// Only this method: its sessions (the running one too if it has the tag) added up.
+			History.Sum sum = mod.history().sum(filter, mod.hasLiveSession(now) ? mod.liveRecord(now) : null, mod.config.keyCost);
+			g.centeredText(font, Component.literal((filter.equals(History.UNTAGGED) ? "Etiketsiz" : "§d" + filter) + "§7: "
+				+ Format.count(sum.coins()) + " coin · " + Format.time(sum.ms()) + " · §e" + Format.coins(sum.perHour()) + "/sa§7 · "
+				+ sum.count() + " session  §8(Hepsi: " + Format.coins(total) + " · " + Format.coins(Tracker.perHour(total, totalMs)) + "/sa)"),
+				width / 2, 19, History.MUTED);
+		}
 
 		// List.
-		box(g, listX, top, listW, listBottom - top);
-		int visible = (listBottom - top - 4) / ROW;
+		box(g, listX, listTop, listW, listBottom - listTop);
+		int visible = (listBottom - listTop - 4) / ROW;
 		listScroll = Math.max(0, Math.min(listScroll, Math.max(0, rows.size() - visible)));
 		int first = (int) listScroll;
-		if (rows.isEmpty()) g.text(font, "Kayıtlı session yok.", listX + 6, top + 6, History.MUTED, true);
+		if (rows.isEmpty()) g.text(font, filter == null ? "Kayıtlı session yok." : "Bu yöntemde session yok.", listX + 6, listTop + 6, History.MUTED, true);
 		for (int i = first; i < rows.size() && i < first + visible; i++) {
 			History.Session s = rows.get(i);
-			int y = top + 2 + (i - first) * ROW;
+			int y = listTop + 2 + (i - first) * ROW;
 			if (id(s) == chosen) g.fill(listX + 2, y, listX + listW - 2, y + ROW - 1, SELECTED);
 			History.Session r = s == null ? mod.liveRecord(now) : s;
 			double coins = Tracker.net(r.coins, r.breakdown, mod.config.keyCost);
@@ -194,9 +232,13 @@ public final class HistoryScreen extends Screen {
 			g.text(font, value, listX + listW - 6 - font.width(value), y + 2, History.GOOD, true);
 			String info = Format.time(r.ms) + " · " + Format.coins(Tracker.perHour(coins, r.ms)) + "/sa";
 			g.text(font, fit(info, listW - 12), listX + 6, y + 12, History.MUTED, true);
-			String st = History.status(r.check);
+			// With "Hepsi" the method tag shows on the row; filtered, every row has the same one, so the check state shows.
+			boolean showTag = filter == null && r.tag != null && !r.tag.isEmpty();
+			String st = showTag ? r.tag : History.status(r.check);
+			int stColor = showTag ? TagScreen.TAG : History.statusColor(r.check);
 			int stX = listX + 6 + font.width(info + "  ");
-			if (stX + font.width(st) <= listX + listW - 6) g.text(font, st, stX, y + 12, History.statusColor(r.check), true);
+			if (showTag) g.text(font, fit(st, listX + listW - 6 - stX), stX, y + 12, stColor, true);
+			else if (stX + font.width(st) <= listX + listW - 6) g.text(font, st, stX, y + 12, stColor, true);
 		}
 
 		// Details.
@@ -246,8 +288,8 @@ public final class HistoryScreen extends Screen {
 		if (super.mouseClicked(e, doubleClick)) return true;
 		double mx = e.x();
 		double my = e.y();
-		if (mx >= listX && mx < listX + listW && my >= top + 2 && my < listBottom) {
-			int i = (int) listScroll + (int) ((my - top - 2) / ROW);
+		if (mx >= listX && mx < listX + listW && my >= listTop + 2 && my < listBottom) {
+			int i = (int) listScroll + (int) ((my - listTop - 2) / ROW);
 			List<History.Session> rows = entries(System.currentTimeMillis());
 			if (i >= 0 && i < rows.size()) {
 				chosen = id(rows.get(i));
