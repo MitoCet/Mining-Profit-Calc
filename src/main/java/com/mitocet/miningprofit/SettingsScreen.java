@@ -26,6 +26,7 @@ public final class SettingsScreen extends Screen {
 	private Button end;
 	private Button check;
 	private Button warnings;
+	private Button tag;
 	private Button size;
 	private Button tab;
 	private Button stopped;
@@ -90,7 +91,10 @@ public final class SettingsScreen extends Screen {
 			(b) -> run(mod.tracker.running() ? "dur" : "devam"));
 		end = add(0, 1, Component.literal("Bitir (geçmişe kaydet)"),
 			"Session'ı bitirir, özeti sohbete yazar ve geçmişe kaydeder (/kazanc bitir).", (b) -> run("bitir"));
-		add(0, 2, Component.literal("Geçmiş…"), "Session geçmişi menüsü (/kazanc gecmis).", (b) -> run("gecmis"));
+		add(colX[0], top + 2 * ROW, half, Component.literal("Geçmiş…"), "Session geçmişi menüsü (/kazanc gecmis).", (b) -> run("gecmis"));
+		tag = add(colX[0] + half + 4, top + 2 * ROW, colW - half - 4, Component.literal("Etiket…"),
+			"Şu anki session'a yöntem etiketi koy (/kazanc etiket). Bitince etiketiyle kaydedilir; geçmişte yönteme göre süzülür.",
+			(b) -> run("etiket"));
 		check = add(0, 3, Component.literal("Sack kontrolü (API)"),
 			"Sack sayılarını Hypixel API ile karşılaştırır (/kazanc kontrol). API anahtarı gerekir.", (b) -> run("kontrol"));
 		warnings = add(0, 4, Component.literal("Uyarılar"),
@@ -186,6 +190,7 @@ public final class SettingsScreen extends Screen {
 		pause.setMessage(Component.literal(running ? "Durdur" : "Devam"));
 		pause.active = counted;
 		end.active = counted;
+		tag.active = mod.hasLiveSession(now);
 		check.active = mod.hasApiKey();
 		int n = mod.tracker.warnings.size();
 		warnings.setMessage(Component.literal(n > 0 ? "Uyarılar (" + n + ")" : "Uyarılar"));
