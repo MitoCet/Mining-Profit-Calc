@@ -1356,10 +1356,14 @@ public final class MiningProfitClient implements ClientModInitializer {
 		t.start();
 	}
 
-	/** @return null on success, otherwise a short error for the chat. */
+	/**
+	 * @return null on success, otherwise a short error for the chat. The time in the URL skips
+	 * GitHub's ~5 min raw file cache (Mito's /kazanc fiyat right after the collector ran got the old file).
+	 */
 	private String refreshPrices() {
 		try {
-			HttpRequest req = HttpRequest.newBuilder(URI.create(Prices.URL)).timeout(Duration.ofSeconds(30)).GET().build();
+			HttpRequest req = HttpRequest.newBuilder(URI.create(Prices.URL + "?t=" + System.currentTimeMillis()))
+				.header("Cache-Control", "no-cache").timeout(Duration.ofSeconds(30)).GET().build();
 			HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
 			if (res.statusCode() != 200) throw new IllegalStateException("HTTP " + res.statusCode());
 			prices = Prices.parse(res.body());
