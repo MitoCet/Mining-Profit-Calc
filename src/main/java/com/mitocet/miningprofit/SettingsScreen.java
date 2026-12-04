@@ -43,6 +43,7 @@ public final class SettingsScreen extends Screen {
 	private Button listRefresh;
 	private Button listDelete;
 	private Button gem;
+	private Button shaft;
 	private EditBox keyBox;
 
 	private int colW;
@@ -143,6 +144,18 @@ public final class SettingsScreen extends Screen {
 		add(colX[1], forgeY + ROW, colW, Component.literal("Gem rehberi yerini sıfırla"),
 			"Kutuyu varsayılan yerine (sack menüsünün üstü) ve boyutuna döndürür (/kazanc gemrehber yer).", (b) -> run("gemrehber yer"));
 
+		// Mineshaft check, under its own heading below the forge plan.
+		int shaftY = shaftTop();
+		shaft = add(colX[0], shaftY, colW, Component.empty(),
+			"Mineshaft'e girince türünü ve Lapis corpse sayısını okuyup kazmaya değer mi yazar (/kazanc mineshaft). En az kaç Lapis gerektiği sitede: Profil ve ayarlar → Mineshaft → 'Moda gönder'.",
+			(b) -> run("mineshaft"));
+		add(colX[1], shaftY, half, Component.literal("Panodan yükle"),
+			"Sitede 'Mod için kopyala'dan sonra bas (/kazanc mineshaft yukle). 'Moda gönder' butonu çalışıyorsa gerekmez.",
+			(b) -> runInChat("mineshaft yukle"));
+		add(colX[1] + half + 4, shaftY, colW - half - 4, Component.literal("Ayarları yaz"),
+			"Her mineshaft için en az kaç Lapis corpse gerektiğini sohbete yazar (/kazanc mineshaft liste).",
+			(b) -> runInChat("mineshaft liste"));
+
 		// API and other.
 		keyBox = new EditBox(font, colX[2], top + 10, colW, 16, Component.literal("API anahtarı"));
 		keyBox.setMaxLength(64);
@@ -184,6 +197,11 @@ public final class SettingsScreen extends Screen {
 		return top + 6 * ROW + FORGE_HEAD;
 	}
 
+	/** The mineshaft buttons sit under their own heading, below the forge plan and gem guide rows. */
+	private int shaftTop() {
+		return forgeTop() + 2 * ROW + FORGE_HEAD;
+	}
+
 	private static Component onOff(String name, boolean on) {
 		return Component.literal(name + ": " + (on ? "§aAçık" : "Kapalı"));
 	}
@@ -220,6 +238,7 @@ public final class SettingsScreen extends Screen {
 		listRefresh.active = mod.shoppingList != null && mod.hasApiKey();
 		listDelete.active = mod.shoppingList != null;
 		gem.setMessage(onOff("Gem rehberi", mod.config.gemGuide));
+		shaft.setMessage(onOff("Mineshaft bildirimi", mod.config.mineshaftNotify));
 	}
 
 	@Override
@@ -238,6 +257,7 @@ public final class SettingsScreen extends Screen {
 		g.text(font, "Kutu ve sayım", colX[1] + 2, top - 11, History.HEAD, true);
 		g.text(font, "API ve diğer", colX[2] + 2, top - 11, History.HEAD, true);
 		g.text(font, "Forge planı", colX[0] + 2, forgeTop() - 11, History.HEAD, true);
+		g.text(font, "Mineshaft", colX[0] + 2, shaftTop() - 11, History.HEAD, true);
 		g.text(font, mod.hasApiKey() ? "API anahtarı: §akayıtlı" : "API anahtarı: §7yok", colX[2] + 2, top, History.TEXT, true);
 	}
 }
