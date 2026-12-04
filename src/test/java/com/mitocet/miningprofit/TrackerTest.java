@@ -102,6 +102,58 @@ class TrackerTest {
 		assertEquals(c + s, t.sessionCoins, 1e-9);
 	}
 
+	@Test
+	void pristineCountsOnceWithSack() {
+		Tracker t = running();
+		// As SkyHanni's REGEX-TEST, with the symbol before the gem name.
+		double c = t.onChatLine("§d§lPRISTINE! §r§fYou found §r§a☘ Flawed Onyx Gemstone §r§8x20§r§f!", 1000);
+		assertEquals(20 * 400, c, 1e-9);
+		// The sack message shows the 20 Flawed with 5 more from elsewhere and mined Rough.
+		double s = t.onSackMessage(List.of("  +25 Flawed Onyx Gemstone (Gemstone Sack)\n  +100 Rough Onyx Gemstone (Gemstone Sack)"), 20_000);
+		assertEquals(5 * 400 + 100 * 5, s, 1e-9);
+		assertEquals(c + s, t.sessionCoins, 1e-9);
+	}
+
+	@Test
+	void pristineCountsWhenSackMessageIsLost() {
+		Tracker t = running();
+		t.onChatLine("PRISTINE! You found ❈ Flawed Onyx Gemstone x3!", 1000);
+		t.onChatLine("PRISTINE! You found ❈ Flawed Onyx Gemstone x1,200!", 2000);
+		t.onWorldChange(3000);
+		assertEquals(1203 * 400, t.sessionCoins, 1e-9);
+		// Long after: a new sack message counts in full.
+		assertEquals(10 * 400, t.onSackMessage(List.of("  +10 Flawed Onyx Gemstone (Gemstone Sack)"), 200_000), 1e-9);
+	}
+
+	@Test
+	void pristineInInventoryCountsOnce() {
+		Tracker t = running();
+		t.onInventory(inv("Diamond Pickaxe", 1), 0);
+		t.onChatLine("PRISTINE! You found ☘ Flawed Onyx Gemstone x4!", 10_000);
+		// Sacks full: the 4 land in the inventory.
+		t.onInventory(inv("Diamond Pickaxe", 1, "Flawed Onyx Gemstone", 4), 10_500);
+		assertEquals(4 * 400, t.sessionCoins, 1e-9);
+	}
+
+	@Test
+	void pristineTellsSackCheck() {
+		Tracker t = new Tracker(() -> PRICES);
+		java.util.Map<String, Long> seen = new java.util.HashMap<>();
+		t.corpseMining = (id, n) -> seen.merge(id, n, Long::sum);
+		// Stopped: no coins, but the sack check still hears of it.
+		assertEquals(0, t.onChatLine("PRISTINE! You found ☘ Flawed Onyx Gemstone x7!", 1000), 1e-9);
+		assertEquals(Map.of("FLAWED_ONYX_GEM", 7L), seen);
+	}
+
+	@Test
+	void pristineHiddenInShortSackListIsKnown() {
+		Tracker t = running();
+		t.onChatLine("PRISTINE! You found ☘ Flawed Onyx Gemstone x20!", 1000);
+		t.onSackMessage(List.of("  +100 Rough Onyx Gemstone (Gemstone Sack)\n+20 other items."), 20_000);
+		assertFalse(t.truncatedUnknown);
+		assertEquals(20 * 400 + 100 * 5, t.sessionCoins, 1e-9);
+	}
+
 	private static List<Map.Entry<String, Integer>> inv(Object... nameCount) {
 		java.util.ArrayList<Map.Entry<String, Integer>> out = new java.util.ArrayList<>();
 		for (int i = 0; i < nameCount.length; i += 2) out.add(Map.entry((String) nameCount[i], (Integer) nameCount[i + 1]));
