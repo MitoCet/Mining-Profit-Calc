@@ -525,7 +525,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			double coins = tracker.onChatLine(line, now);
 			String low = Tracker.strip(line).toLowerCase(java.util.Locale.ROOT);
 			boolean related = corpse || tracker.corpseOpen() || coins > 0
-				|| low.contains("stash") || low.contains("supercrafted") || low.contains("resourceful");
+				|| low.contains("stash") || low.contains("pristine") || low.contains("supercrafted") || low.contains("resourceful");
 			if (related && (config.debugLog || tracker.warningCount != warned)) debug.chat(line, coins, now);
 			logWarnings(warned, now);
 		}

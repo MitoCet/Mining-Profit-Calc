@@ -20,6 +20,9 @@ import java.util.regex.Pattern;
  *   out (e.g. Glacite into Enchanted Glacite) and putting it back adds nothing (see onSackMessage).
  * - Mining items that land in the inventory (sacks full, /pickupstash): they count when they come
  *   in (see onInventory), not again when crafted or put into the sacks. Mito, 2026-11-13.
+ * - Pristine drops ("PRISTINE! You found Flawed X Gemstone xN!"): counted from chat, so they count
+ *   even when the sack message is lost on a server change; the next sack message (or the
+ *   inventory, sacks full) takes them off like corpse loot. Mito, 2026-12-04.
  * - Frozen corpse loot ("... CORPSE LOOT!" then "REWARDS"): every priced item counts, also those
  *   that land in the inventory. Mining items from the loot also show up in the next sack message,
  *   so they are remembered for a while and taken off that sack message.
@@ -42,6 +45,11 @@ public final class Tracker {
 	/** The Resourceful perk kept the key. */
 	/** "Moved 64 Coal from your Sacks to your inventory." (/gfs): not mined. As SkyHanni's OwnInventoryData. */
 	private static final Pattern MOVED_FROM_SACKS = Pattern.compile("^Moved ([\\d,]+) (.+?) from your Sacks to your inventory\\.?$");
+	/**
+	 * "PRISTINE! You found ☘ Flawed Jade Gemstone x20!": the Pristine perk dropped Flawed gems,
+	 * as SkyHanni's GemstoneMoneyPerHour.pristineMessagePattern (LGPL-2.1, colour codes stripped).
+	 */
+	static final Pattern PRISTINE = Pattern.compile("^PRISTINE! You found .*?(Flawed [A-Za-z]+ Gemstone) x([\\d,]+)!?$");
 	private static final Pattern KEY_SAVED = Pattern.compile("^LUCKY! Your Resourceful perk saved your key from being consumed!$");
 
 	private final Supplier<Prices> prices;
@@ -836,6 +844,8 @@ public final class Tracker {
 			if (item != null && item.mining()) supercrafted.put(item.id(), now);
 			return 0;
 		}
+		Matcher pristine = PRISTINE.matcher(line);
+		if (pristine.matches()) return pristine(pristine.group(1), number(pristine.group(2)), now);
 		// As SkyHanni reads it: the message keeps the key of the corpse being looted, or else of
 		// the next one.
 		if (KEY_SAVED.matcher(line).matches()) {
@@ -953,6 +963,33 @@ public final class Tracker {
 			note(cat, row, "", count);
 			noteCoins(cat, row, coins);
 		}
+		earn(coins, now);
+		return coins;
+	}
+
+	// ---------- pristine ----------
+	/**
+	 * Flawed gems from a Pristine proc: counted now, like corpse loot. They go into the sacks (or
+	 * the inventory) and show up there again shortly: a credit takes them off that. Also told to
+	 * the API sack check (as corpse items), so Düzelt does not add them a second time.
+	 */
+	private double pristine(String name, double count, long now) {
+		Prices.Item item = prices.get().byName(name);
+		if (item == null || !item.mining() || count <= 0) return 0;
+		if (corpseMining != null) corpseMining.accept(item.id(), Math.round(count));
+		if (!running()) return 0;
+		Credit c = credits.get(item.id());
+		credits.put(item.id(), new Credit((c == null ? 0 : c.count) + count, now + CORPSE_CREDIT_MS));
+		// A sack list cut short may hide them: they are known, no warning.
+		Credit seen = corpseItems.get(key(name));
+		corpseItems.put(key(name), new Credit((seen == null ? 0 : seen.count) + count, now + CORPSE_CREDIT_MS));
+		double coins = count * item.value();
+		if (coins <= 0) return 0;
+		String fam = item.family();
+		String cat = Breakdown.category(fam);
+		String row = Breakdown.rowName(fam);
+		note(cat, row, Breakdown.unit(item.id(), fam), count);
+		noteCoins(cat, row, coins);
 		earn(coins, now);
 		return coins;
 	}
