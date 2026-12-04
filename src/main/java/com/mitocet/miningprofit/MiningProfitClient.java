@@ -755,14 +755,14 @@ public final class MiningProfitClient implements ClientModInitializer {
 				}
 				try {
 					setMineshaft(Mineshaft.parse(text), null);
-					return "Mineshaft ayarı panodan yüklendi: " + config.mineshaftMin.size() + " mineshaft.";
+					return "Mineshaft ayarı panodan yüklendi: " + config.mineshaftMin.size() + " tür.";
 				} catch (IllegalArgumentException e) {
 					return "§c" + e.getMessage();
 				}
 			}
 			case "liste" -> {
 				StringBuilder b = new StringBuilder("Mineshaft ayarı" + (config.mineshaftMin == null ? " (siteden gelmedi, hepsi değmez)" : "") + ":");
-				for (String code : Mineshaft.codes()) b.append("\n§7").append(Mineshaft.name(code)).append(": §r").append(Mineshaft.minText(Mineshaft.min(config.mineshaftMin, code)));
+				for (Map.Entry<String, String> t : Mineshaft.TYPES.entrySet()) b.append("\n§7").append(t.getValue()).append(": §r").append(Mineshaft.minText(Mineshaft.min(config.mineshaftMin, t.getKey() + "_1")));
 				return b.toString();
 			}
 			default -> {
@@ -775,7 +775,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	private void setMineshaft(Map<String, Integer> m, String note) {
 		config.mineshaftMin = new java.util.LinkedHashMap<>(m);
 		save();
-		if (note != null) chat(Component.literal("§6[Kazanç] §rMineshaft ayarı " + note + ": " + m.size() + " mineshaft."));
+		if (note != null) chat(Component.literal("§6[Kazanç] §rMineshaft ayarı " + note + ": " + m.size() + " tür."));
 	}
 
 	/**

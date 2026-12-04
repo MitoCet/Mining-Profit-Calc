@@ -35,6 +35,17 @@ class MineshaftTest {
 	}
 
 	@Test
+	void setByType() {
+		Map<String, Integer> m = Mineshaft.parse(Mineshaft.HEADER + "\nRUBY=2\nTUNG=0\nLITT=-1");
+		assertEquals(2, Mineshaft.min(m, "RUBY_1"));
+		assertEquals(2, Mineshaft.min(m, "RUBY_C"));
+		assertEquals(0, Mineshaft.min(m, "TUNG_1"));
+		assertEquals(Mineshaft.NEVER, Mineshaft.min(m, "LITT_L"));
+		assertEquals(Mineshaft.NEVER, Mineshaft.min(m, "ONYX_2"));
+		assertEquals(17, Mineshaft.TYPES.size());
+	}
+
+	@Test
 	void minAndWorth() {
 		Map<String, Integer> m = Mineshaft.parse(Mineshaft.HEADER + "\nTUNG_1=2\nTOPA_1=0\nLITT_L=-1\nbroken\nRUBY_1=x\n");
 		assertEquals(3, m.size());

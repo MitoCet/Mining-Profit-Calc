@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
  * Glacite Mineshaft check (Mito, 2026-12-04): on entering a mineshaft, its type is read from the
  * scoreboard (TUNG_1, RUBY_C…) and its Lapis corpses from the tab list's Frozen Corpses widget;
  * the player is told whether it is worth mining by the least Lapis corpse count set per type on
- * the site (Profil ve ayarlar → Mineshaft). Pure logic, so it is tested without the game.
+ * the site's Mineshaft tab, per type (RUBY covers RUBY_1, RUBY_2, RUBY_C). Pure logic, so it is tested without the game.
  *
  * How the type and the corpses are read follows SkyHanni (MineshaftDetection: the scoreboard line
  * holding the type code; CorpseFinder: tab widget lines " Lapis: NOT LOOTED"), SkyHanni is
@@ -45,7 +45,21 @@ public final class Mineshaft {
 		for (String[] a : all) NAMES.put(a[0], a[1]);
 	}
 
+	/** Types as the site lists them (Mito, 2026-12-04: set by gemstone/metal type, not per variant): key → name. */
+	public static final Map<String, String> TYPES = new LinkedHashMap<>();
+	static {
+		String[][] all = {
+			{ "TITA", "Titanium" }, { "TUNG", "Tungsten" }, { "UMBE", "Umber" }, { "JADE", "Jade" }, { "AMBE", "Amber" },
+			{ "TOPA", "Topaz" }, { "SAPP", "Sapphire" }, { "AMET", "Amethyst" }, { "JASP", "Jasper" }, { "RUBY", "Ruby" },
+			{ "OPAL", "Opal" }, { "ONYX", "Onyx" }, { "PERI", "Peridot" }, { "CITR", "Citrine" }, { "AQUA", "Aquamarine" },
+			{ "FAIR", "Vanguard" }, { "LITT", "Littlefoot's Den" },
+		};
+		for (String[] a : all) TYPES.put(a[0], a[1]);
+	}
+
 	private static final Pattern CODE = Pattern.compile("[A-Z]{4}_[0-9A-Z]");
+	/** A key the site sends: a type (RUBY) or, from older copies, one variant (RUBY_C). */
+	private static final Pattern KEY = Pattern.compile("[A-Z]{4}(?:_[0-9A-Z])?");
 	private static final Pattern COLOR = Pattern.compile("§.");
 	/** A Frozen Corpses tab line, e.g. " Lapis: NOT LOOTED" (SkyHanni CorpseFinder). */
 	private static final Pattern CORPSE = Pattern.compile("\\s*(\\w+): (?:NOT )?LOOTED\\s*");
@@ -79,10 +93,12 @@ public final class Mineshaft {
 		return code;
 	}
 
-	/** Least Lapis corpses for this code: its own value, else the first of the same type, else the default. */
+	/** Least Lapis corpses for this code: its type's value (RUBY for RUBY_C), else its own, else the type's _1, else the default. */
 	public static int min(Map<String, Integer> mins, String code) {
 		if (mins != null) {
-			Integer v = mins.get(code);
+			Integer v = mins.get(prefix(code));
+			if (v != null) return v;
+			v = mins.get(code);
 			if (v != null) return v;
 			for (Map.Entry<String, Integer> e : mins.entrySet()) {
 				if (e.getKey().startsWith(prefix(code)) && e.getKey().endsWith("_1")) return e.getValue();
@@ -115,7 +131,7 @@ public final class Mineshaft {
 	 */
 	public static Map<String, Integer> parse(String text) {
 		if (text == null || !text.trim().startsWith(HEADER)) {
-			throw new IllegalArgumentException("Panoda mineshaft ayarı yok. Sitede Profil ve ayarlar → Mineshaft → 'Mod için kopyala'ya bas, sonra tekrar dene.");
+			throw new IllegalArgumentException("Panoda mineshaft ayarı yok. Sitede Mineshaft sekmesi → 'Mod için kopyala'ya bas, sonra tekrar dene.");
 		}
 		Map<String, Integer> out = new LinkedHashMap<>();
 		for (String line : text.trim().split("\\R")) {
@@ -124,7 +140,7 @@ public final class Mineshaft {
 			int eq = line.indexOf('=');
 			if (eq < 0) continue;
 			String code = line.substring(0, eq).trim();
-			if (!CODE.matcher(code).matches()) continue;
+			if (!KEY.matcher(code).matches()) continue;
 			try {
 				int n = Integer.parseInt(line.substring(eq + 1).trim());
 				if (n < NEVER || n > 10) continue;

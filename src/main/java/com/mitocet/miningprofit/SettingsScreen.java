@@ -147,13 +147,13 @@ public final class SettingsScreen extends Screen {
 		// Mineshaft check, under its own heading below the forge plan.
 		int shaftY = shaftTop();
 		shaft = add(colX[0], shaftY, colW, Component.empty(),
-			"Mineshaft'e girince türünü ve Lapis corpse sayısını okuyup kazmaya değer mi yazar (/kazanc mineshaft). En az kaç Lapis gerektiği sitede: Profil ve ayarlar → Mineshaft → 'Moda gönder'.",
+			"Mineshaft'e girince türünü ve Lapis corpse sayısını okuyup kazmaya değer mi yazar (/kazanc mineshaft). En az kaç Lapis gerektiği sitede: Mineshaft sekmesi → 'Moda gönder'.",
 			(b) -> run("mineshaft"));
 		add(colX[1], shaftY, half, Component.literal("Panodan yükle"),
 			"Sitede 'Mod için kopyala'dan sonra bas (/kazanc mineshaft yukle). 'Moda gönder' butonu çalışıyorsa gerekmez.",
 			(b) -> runInChat("mineshaft yukle"));
 		add(colX[1] + half + 4, shaftY, colW - half - 4, Component.literal("Ayarları yaz"),
-			"Her mineshaft için en az kaç Lapis corpse gerektiğini sohbete yazar (/kazanc mineshaft liste).",
+			"Her tür için en az kaç Lapis corpse gerektiğini sohbete yazar (/kazanc mineshaft liste).",
 			(b) -> runInChat("mineshaft liste"));
 
 		// API and other.
