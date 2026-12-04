@@ -42,6 +42,7 @@ public final class SettingsScreen extends Screen {
 	private Button list;
 	private Button listRefresh;
 	private Button listDelete;
+	private Button gem;
 	private EditBox keyBox;
 
 	private int colW;
@@ -135,6 +136,12 @@ public final class SettingsScreen extends Screen {
 			(b) -> run("forge"));
 		listDelete = add(colX[1] + half + 4, forgeY, colW - half - 4, Component.literal("Planı sil"),
 			"Yüklü forge planını ve soldaki listeyi siler (/kazanc forge sil).", (b) -> run("forge sil"));
+		// Gemstones Sack guide, under the forge buttons.
+		gem = add(colX[0], forgeY + ROW, colW, Component.empty(),
+			"Gemstones Sack'i açınca her gemin neye craftlanıp nereye satılacağını gösteren kutu (/kazanc gemrehber). Satıra tıkla: /recipe <gem>.",
+			(b) -> run("gemrehber"));
+		add(colX[1], forgeY + ROW, colW, Component.literal("Gem rehberi yerini sıfırla"),
+			"Kutuyu varsayılan yerine (sack menüsünün üstü) ve boyutuna döndürür (/kazanc gemrehber yer).", (b) -> run("gemrehber yer"));
 
 		// API and other.
 		keyBox = new EditBox(font, colX[2], top + 10, colW, 16, Component.literal("API anahtarı"));
@@ -212,6 +219,7 @@ public final class SettingsScreen extends Screen {
 		list.active = mod.shoppingList != null;
 		listRefresh.active = mod.shoppingList != null && mod.hasApiKey();
 		listDelete.active = mod.shoppingList != null;
+		gem.setMessage(onOff("Gem rehberi", mod.config.gemGuide));
 	}
 
 	@Override

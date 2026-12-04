@@ -65,6 +65,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	private Object lastLevel;
 	private Hud hud;
 	private ListHud listHud;
+	private GemHud gemHud;
 	/** The forge plan's shopping list (/kazanc forge); null = none loaded. */
 	public ShoppingList shoppingList;
 	/** The open ender chest page / backpack / vault ("ec:2"…), read with the inventory; null = none open. */
@@ -167,6 +168,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			}
 		}
 		listHud = new ListHud(this);
+		gemHud = new GemHud(this);
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("miningprofit", "list"), listHud::render);
 		ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
 			// Any menu but chat: what comes into the inventory meanwhile is not mined (ores).
@@ -205,6 +207,13 @@ public final class MiningProfitClient implements ClientModInitializer {
 					tracker.onSackMenu(false, System.currentTimeMillis());
 					if (config.debugLog) debug.simple("sackmenu-close", System.currentTimeMillis());
 				});
+				// Gemstones Sack: what to craft up to and where to sell each gem (Mito, 2026-12-04).
+				if (GemGuide.isMenu(screen.getTitle().getString()) && screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> menu) {
+					ScreenEvents.afterExtract(screen).register((s, g, mx, my, delta) -> gemHud.renderInScreen(g, menu, mx, my));
+					ScreenMouseEvents.allowMouseClick(screen).register((s, e) -> !gemHud.click(e.x(), e.y(), e.button()));
+					ScreenMouseEvents.allowMouseRelease(screen).register((s, e) -> !gemHud.release());
+					ScreenEvents.remove(screen).register((s) -> gemHud.release());
+				}
 				return;
 			}
 			// An inventory or menu (forge, chest, sack…): the forge list is drawn flush on its left and clickable.
@@ -487,6 +496,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 					.executes((c) -> listToggle(c))
 					.then(ClientCommands.argument("islem", com.mojang.brigadier.arguments.StringArgumentType.word()).executes((c) ->
 						listCommand(c, com.mojang.brigadier.arguments.StringArgumentType.getString(c, "islem").toLowerCase(java.util.Locale.ROOT)))))
+				.then(ClientCommands.literal("gemrehber")
+					.executes((c) -> say(c, toggleGemGuide()))
+					.then(ClientCommands.argument("islem", com.mojang.brigadier.arguments.StringArgumentType.word()).executes((c) ->
+						say(c, gemGuideCommand(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "islem").toLowerCase(java.util.Locale.ROOT))))))
 				.then(ClientCommands.literal("help").executes(this::help))
 				.then(ClientCommands.literal("yardim").executes(this::help))
 				.then(ClientCommands.literal("fiyat").executes((c) -> {
@@ -816,6 +829,31 @@ public final class MiningProfitClient implements ClientModInitializer {
 
 	// ---------- sack check against the Hypixel API ----------
 	/** A button in the /kazanc menu: runs /kazanc <sub> as if typed (Fabric runs it on the client). */
+	/** A gem row of the Gemstones Sack guide: Hypixel's recipe search for that gem shows all its tiers. */
+	public void gemClick(GemGuide.Plan p) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null) mc.player.connection.sendCommand(GemGuide.command(p));
+	}
+
+	/** Turns the Gemstones Sack guide on or off (/kazanc gemrehber, [x] on the box). */
+	private String toggleGemGuide() {
+		config.gemGuide = !config.gemGuide;
+		save();
+		return config.gemGuide
+			? "Gemstone rehberi açık: Gemstones Sack'i açınca menünün üstünde görünür."
+			: "Gemstone rehberi kapalı. Geri açmak için /kazanc gemrehber.";
+	}
+
+	/** /kazanc gemrehber yer: back to the default place (above the sack menu) and size. */
+	private String gemGuideCommand(String arg) {
+		if (!arg.equals("yer")) return "Kullanım: /kazanc gemrehber (aç/kapa) ya da /kazanc gemrehber yer (yerini ve boyutunu sıfırla).";
+		config.gemX = null;
+		config.gemY = null;
+		config.gemScale = 1f;
+		save();
+		return "Gemstone rehberi varsayılan yerine (sack menüsünün üstü) ve boyutuna döndü.";
+	}
+
 	public void runCommand(String sub) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player != null) mc.player.connection.sendCommand("kazanc " + sub);

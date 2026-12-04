@@ -27,16 +27,25 @@ public final class Prices {
 	private final Map<String, Item> byId;
 	/** Route the site values a mining item by (e.g. COAL -> charcoal), when the values say it. */
 	private final Map<String, String> routes;
+	/** Gem type (RUBY…) -> net sale of one Fine and one Flawless, for the Gemstones Sack guide. */
+	private final Map<String, GemSale> gems;
 	public final long timestamp;
 
-	private Prices(Map<String, Item> byName, Map<String, Item> byId, Map<String, String> routes, long timestamp) {
+	/**
+	 * Net coins for one Fine and one Flawless of a gem (NaN = no price) and whether that is the NPC's price
+	 * (it pays more than the Bazaar). Site collector: mod-values.json "gems".
+	 */
+	public record GemSale(double fine, boolean fineNpc, double flawless, boolean flawlessNpc) {}
+
+	private Prices(Map<String, Item> byName, Map<String, Item> byId, Map<String, String> routes, Map<String, GemSale> gems, long timestamp) {
 		this.byName = byName;
 		this.byId = byId;
 		this.routes = routes;
+		this.gems = gems;
 		this.timestamp = timestamp;
 	}
 
-	public static final Prices EMPTY = new Prices(Map.of(), Map.of(), Map.of(), 0);
+	public static final Prices EMPTY = new Prices(Map.of(), Map.of(), Map.of(), Map.of(), 0);
 
 	public static Prices parse(String json) {
 		JsonObject root = JsonParser.parseString(json).getAsJsonObject();
@@ -55,7 +64,18 @@ public final class Prices {
 				if (old == null || (!old.mining() && item.mining())) byName.put(key(name), item);
 			}
 		}
-		return new Prices(byName, byId, routes, root.has("ts") ? root.get("ts").getAsLong() : 0);
+		Map<String, GemSale> gems = new HashMap<>();
+		if (root.has("gems")) {
+			for (Map.Entry<String, JsonElement> e : root.getAsJsonObject("gems").entrySet()) {
+				JsonObject o = e.getValue().getAsJsonObject();
+				JsonObject fine = o.has("fine") ? o.getAsJsonObject("fine") : null;
+				JsonObject flawless = o.has("flawless") ? o.getAsJsonObject("flawless") : null;
+				gems.put(e.getKey(), new GemSale(
+					fine != null ? fine.get("v").getAsDouble() : Double.NaN, fine != null && fine.has("npc") && fine.get("npc").getAsBoolean(),
+					flawless != null ? flawless.get("v").getAsDouble() : Double.NaN, flawless != null && flawless.has("npc") && flawless.get("npc").getAsBoolean()));
+			}
+		}
+		return new Prices(byName, byId, routes, gems, root.has("ts") ? root.get("ts").getAsLong() : 0);
 	}
 
 	public boolean loaded() {
@@ -87,6 +107,11 @@ public final class Prices {
 	/** The route an item is valued by (site's mod-values "route"), or null. */
 	public String route(String id) {
 		return routes.get(id);
+	}
+
+	/** Fine/Flawless sale of a gem type (RUBY…), or null when the values have none (older site data). */
+	public GemSale gem(String type) {
+		return gems.get(type);
 	}
 
 	/** Every item of a mining family (fam), e.g. ORE_COAL: Coal, Block of Coal, Enchanted… */
