@@ -59,6 +59,12 @@ public final class Config {
 	public String listText;
 	/** Whether the list box is shown on the left (/kazanc forge). Independent of earnings counting. */
 	public boolean listVisible;
+	/** Gemstone guide beside the Gemstones Sack (/kazanc gemrehber), on by default. */
+	public boolean gemGuide = true;
+	/** Where the player put the gem guide; null = default (above the sack menu, Mito 2026-12-04). */
+	public Integer gemX;
+	public Integer gemY;
+	public float gemScale = 1f;
 	/** What was put into the forge for that plan (ShoppingList.Placed); null = nothing yet. */
 	public ShoppingList.Placed listPlaced;
 	/**
