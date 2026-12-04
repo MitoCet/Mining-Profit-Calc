@@ -65,6 +65,10 @@ public final class Config {
 	public Integer gemX;
 	public Integer gemY;
 	public float gemScale = 1f;
+	/** Glacite Mineshaft check (/kazanc mineshaft): tell on entering whether it is worth mining. */
+	public boolean mineshaftNotify = true;
+	/** Least Lapis corpses per mineshaft code as the site sent it (0 = always, -1 = never); null = default 1 for all. */
+	public java.util.Map<String, Integer> mineshaftMin;
 	/** What was put into the forge for that plan (ShoppingList.Placed); null = nothing yet. */
 	public ShoppingList.Placed listPlaced;
 	/**

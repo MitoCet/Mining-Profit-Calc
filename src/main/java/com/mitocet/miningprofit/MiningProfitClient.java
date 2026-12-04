@@ -170,6 +170,17 @@ public final class MiningProfitClient implements ClientModInitializer {
 		listHud = new ListHud(this);
 		gemHud = new GemHud(this);
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("miningprofit", "list"), listHud::render);
+		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("miningprofit", "mineshaft"), this::renderShaftBanner);
+		// The site's "Moda gönder" button sends the mineshaft settings here (127.0.0.1 only).
+		new MineshaftServer((text) -> {
+			try {
+				Map<String, Integer> m = Mineshaft.parse(text);
+				Minecraft.getInstance().execute(() -> setMineshaft(m, "siteden geldi"));
+				return "ok " + m.size();
+			} catch (IllegalArgumentException e) {
+				return e.getMessage();
+			}
+		}).start();
 		ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
 			// Any menu but chat: what comes into the inventory meanwhile is not mined (ores).
 			// A screen is initialised again on resize, so each one is counted once.
@@ -257,6 +268,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register((client) -> {
 			// Look at the inventory twice a second: items put from it into the sacks are not earnings.
 			if (ticks % 10 == 0) readInventory(client);
+			if (ticks % 10 == 5) shaftTick(client);
 			// Every tick: a claimed slot is seen empty before a new job is put there.
 			if (forgeOpen && shoppingList != null && client.player != null) readForge(client.player);
 			autoCheckTick(client);
@@ -496,6 +508,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 					.executes((c) -> listToggle(c))
 					.then(ClientCommands.argument("islem", com.mojang.brigadier.arguments.StringArgumentType.word()).executes((c) ->
 						listCommand(c, com.mojang.brigadier.arguments.StringArgumentType.getString(c, "islem").toLowerCase(java.util.Locale.ROOT)))))
+				.then(ClientCommands.literal("mineshaft")
+					.executes((c) -> say(c, toggleMineshaft()))
+					.then(ClientCommands.argument("islem", com.mojang.brigadier.arguments.StringArgumentType.word()).executes((c) ->
+						say(c, mineshaftCommand(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "islem").toLowerCase(java.util.Locale.ROOT))))))
 				.then(ClientCommands.literal("gemrehber")
 					.executes((c) -> say(c, toggleGemGuide()))
 					.then(ClientCommands.argument("islem", com.mojang.brigadier.arguments.StringArgumentType.word()).executes((c) ->
@@ -708,6 +724,131 @@ public final class MiningProfitClient implements ClientModInitializer {
 		lastSrc = c.getSource();
 		c.getSource().sendFeedback(Component.literal("§6[Kazanç] §r" + text));
 		return Command.SINGLE_SUCCESS;
+	}
+
+	// ---------- Glacite Mineshaft check (/kazanc mineshaft) ----------
+	private net.minecraft.client.multiplayer.ClientLevel shaftLevel;
+	private String shaftCode;
+	private long shaftSeenAt;
+	private long shaftStableAt;
+	private Mineshaft.Count shaftLast;
+	private boolean shaftDone;
+	private String shaftBanner;
+	private long shaftBannerUntil;
+
+	private String toggleMineshaft() {
+		config.mineshaftNotify = !config.mineshaftNotify;
+		save();
+		return config.mineshaftNotify
+			? "Mineshaft bildirimi açık: girince türü ve Lapis corpse sayısı, kazmaya değer mi yazılır."
+			: "Mineshaft bildirimi kapalı.";
+	}
+
+	private String mineshaftCommand(String op) {
+		switch (op) {
+			case "yukle", "yükle" -> {
+				String text;
+				try {
+					text = Minecraft.getInstance().keyboardHandler.getClipboard();
+				} catch (RuntimeException e) {
+					text = null;
+				}
+				try {
+					setMineshaft(Mineshaft.parse(text), null);
+					return "Mineshaft ayarı panodan yüklendi: " + config.mineshaftMin.size() + " tür.";
+				} catch (IllegalArgumentException e) {
+					return "§c" + e.getMessage();
+				}
+			}
+			case "liste" -> {
+				StringBuilder b = new StringBuilder("Mineshaft ayarı" + (config.mineshaftMin == null ? " (siteden gelmedi, hepsi değmez)" : "") + ":");
+				for (Map.Entry<String, String> t : Mineshaft.TYPES.entrySet()) b.append("\n§7").append(t.getValue()).append(": §r").append(Mineshaft.minText(Mineshaft.min(config.mineshaftMin, t.getKey() + "_1")));
+				return b.toString();
+			}
+			default -> {
+				return "Kullanım: /kazanc mineshaft (bildirim aç/kapa), /kazanc mineshaft yukle | liste";
+			}
+		}
+	}
+
+	/** New least-Lapis values from the site (button) or the clipboard; note = said in chat when not from a command. */
+	private void setMineshaft(Map<String, Integer> m, String note) {
+		config.mineshaftMin = new java.util.LinkedHashMap<>(m);
+		save();
+		if (note != null) chat(Component.literal("§6[Kazanç] §rMineshaft ayarı " + note + ": " + m.size() + " tür."));
+	}
+
+	/**
+	 * Twice a second: in a new world, look for a mineshaft code on the scoreboard; once found, wait
+	 * until the Frozen Corpses tab lines stay the same for 1.5 s (at most 10 s), then tell once.
+	 */
+	private void shaftTick(Minecraft client) {
+		if (client.player == null || client.level == null) return;
+		if (client.level != shaftLevel) {
+			shaftLevel = client.level;
+			shaftCode = null;
+			shaftLast = null;
+			shaftDone = false;
+		}
+		if (shaftDone || !config.mineshaftNotify) return;
+		long now = System.currentTimeMillis();
+		if (shaftCode == null) {
+			shaftCode = Mineshaft.codeFromSidebar(sidebarLines(client));
+			if (shaftCode == null) return;
+			shaftSeenAt = now;
+		}
+		Mineshaft.Count c = Mineshaft.count(tabLines(client));
+		if (!c.equals(shaftLast)) {
+			shaftLast = c;
+			shaftStableAt = now;
+			return;
+		}
+		boolean stable = c.all() > 0 && now - shaftStableAt >= 1500;
+		if (!stable && now - shaftSeenAt < 10_000) return;
+		shaftDone = true;
+		int min = Mineshaft.min(config.mineshaftMin, shaftCode);
+		chat(Component.literal("§6[Kazanç] §r" + Mineshaft.message(shaftCode, c, min)));
+		shaftBanner = Mineshaft.banner(c, min);
+		shaftBannerUntil = now + 4000;
+		if (config.debugLog) debug.simple("mineshaft " + shaftCode + " lapis " + c.lapis() + "/" + c.all() + " min " + min, now);
+	}
+
+	private static List<String> sidebarLines(Minecraft client) {
+		List<String> out = new ArrayList<>();
+		var sb = client.level.getScoreboard();
+		var obj = sb.getDisplayObjective(net.minecraft.world.scores.DisplaySlot.SIDEBAR);
+		if (obj == null) return out;
+		for (var e : sb.listPlayerScores(obj)) {
+			if (e.isHidden()) continue;
+			var team = sb.getPlayersTeam(e.owner());
+			out.add(net.minecraft.world.scores.PlayerTeam.formatNameForTeam(team, e.ownerName()).getString());
+		}
+		return out;
+	}
+
+	private static List<String> tabLines(Minecraft client) {
+		List<String> out = new ArrayList<>();
+		var conn = client.getConnection();
+		if (conn == null) return out;
+		for (var p : conn.getListedOnlinePlayers()) {
+			Component d = p.getTabListDisplayName();
+			if (d != null) out.add(d.getString());
+		}
+		return out;
+	}
+
+	/** "Kazmaya değer · 2 Lapis" big in the middle of the screen for 4 s. */
+	private void renderShaftBanner(net.minecraft.client.gui.GuiGraphicsExtractor g, net.minecraft.client.DeltaTracker delta) {
+		String text = shaftBanner;
+		if (text == null || System.currentTimeMillis() > shaftBannerUntil) return;
+		Minecraft mc = Minecraft.getInstance();
+		int w = mc.getWindow().getGuiScaledWidth();
+		int h = mc.getWindow().getGuiScaledHeight();
+		g.pose().pushMatrix();
+		g.pose().translate(w / 2f, h / 4f);
+		g.pose().scale(2f, 2f);
+		g.text(mc.font, text, -mc.font.width(text) / 2, 0, 0xFFFFFFFF, true);
+		g.pose().popMatrix();
 	}
 
 	// ---------- forge plan shopping list (/kazanc forge) ----------
