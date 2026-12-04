@@ -228,17 +228,20 @@ public final class HistoryScreen extends Screen {
 			double coins = Tracker.net(r.coins, r.breakdown, mod.config.keyCost);
 			String name = s == null ? (mod.tracker.running() ? "Şu anki session" : "Şu anki (durdu)") : History.date(s.start);
 			String value = Format.coins(coins);
+			int valueX = listX + listW - 6 - font.width(value);
 			g.text(font, name, listX + 6, y + 2, s == null ? History.HEAD : History.TEXT, true);
-			g.text(font, value, listX + listW - 6 - font.width(value), y + 2, History.GOOD, true);
+			g.text(font, value, valueX, y + 2, History.GOOD, true);
+			// Method tag next to the date (first row), cut short so it never reaches the coins. Filtered, every row
+			// has the same tag, so it is left out there.
+			if (filter == null && r.tag != null && !r.tag.isEmpty()) {
+				int tagX = listX + 6 + font.width(name + "  ");
+				g.text(font, fit(r.tag, valueX - 6 - tagX), tagX, y + 2, TagScreen.TAG, true);
+			}
 			String info = Format.time(r.ms) + " · " + Format.coins(Tracker.perHour(coins, r.ms)) + "/sa";
 			g.text(font, fit(info, listW - 12), listX + 6, y + 12, History.MUTED, true);
-			// With "Hepsi" the method tag shows on the row; filtered, every row has the same one, so the check state shows.
-			boolean showTag = filter == null && r.tag != null && !r.tag.isEmpty();
-			String st = showTag ? r.tag : History.status(r.check);
-			int stColor = showTag ? TagScreen.TAG : History.statusColor(r.check);
+			String st = History.status(r.check);
 			int stX = listX + 6 + font.width(info + "  ");
-			if (showTag) g.text(font, fit(st, listX + listW - 6 - stX), stX, y + 12, stColor, true);
-			else if (stX + font.width(st) <= listX + listW - 6) g.text(font, st, stX, y + 12, stColor, true);
+			if (stX + font.width(st) <= listX + listW - 6) g.text(font, st, stX, y + 12, History.statusColor(r.check), true);
 		}
 
 		// Details.
