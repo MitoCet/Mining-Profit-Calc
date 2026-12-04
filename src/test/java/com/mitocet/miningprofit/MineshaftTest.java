@@ -42,7 +42,7 @@ class MineshaftTest {
 		assertEquals(0, Mineshaft.min(m, "TUNG_1"));
 		assertEquals(Mineshaft.NEVER, Mineshaft.min(m, "LITT_L"));
 		assertEquals(Mineshaft.NEVER, Mineshaft.min(m, "ONYX_2"));
-		assertEquals(17, Mineshaft.TYPES.size());
+		assertEquals(12, Mineshaft.TYPES.size());
 	}
 
 	@Test

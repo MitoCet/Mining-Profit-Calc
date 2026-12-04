@@ -45,14 +45,13 @@ public final class Mineshaft {
 		for (String[] a : all) NAMES.put(a[0], a[1]);
 	}
 
-	/** Types as the site lists them (Mito, 2026-12-04: set by gemstone/metal type, not per variant): key → name. */
+	/** Gemstone types as the site lists them (Mito, 2026-12-04: only gemstones, set per gemstone, not per variant); other shafts are never worth it. */
 	public static final Map<String, String> TYPES = new LinkedHashMap<>();
 	static {
 		String[][] all = {
-			{ "TITA", "Titanium" }, { "TUNG", "Tungsten" }, { "UMBE", "Umber" }, { "JADE", "Jade" }, { "AMBE", "Amber" },
+			{ "JADE", "Jade" }, { "AMBE", "Amber" },
 			{ "TOPA", "Topaz" }, { "SAPP", "Sapphire" }, { "AMET", "Amethyst" }, { "JASP", "Jasper" }, { "RUBY", "Ruby" },
 			{ "OPAL", "Opal" }, { "ONYX", "Onyx" }, { "PERI", "Peridot" }, { "CITR", "Citrine" }, { "AQUA", "Aquamarine" },
-			{ "FAIR", "Vanguard" }, { "LITT", "Littlefoot's Den" },
 		};
 		for (String[] a : all) TYPES.put(a[0], a[1]);
 	}

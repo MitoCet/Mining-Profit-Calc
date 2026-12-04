@@ -153,7 +153,7 @@ public final class SettingsScreen extends Screen {
 			"Sitede 'Mod için kopyala'dan sonra bas (/kazanc mineshaft yukle). 'Moda gönder' butonu çalışıyorsa gerekmez.",
 			(b) -> runInChat("mineshaft yukle"));
 		add(colX[1] + half + 4, shaftY, colW - half - 4, Component.literal("Ayarları yaz"),
-			"Her tür için en az kaç Lapis corpse gerektiğini sohbete yazar (/kazanc mineshaft liste).",
+			"Her gemstone için en az kaç Lapis corpse gerektiğini sohbete yazar (/kazanc mineshaft liste).",
 			(b) -> runInChat("mineshaft liste"));
 
 		// API and other.
