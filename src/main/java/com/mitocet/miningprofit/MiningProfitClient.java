@@ -789,14 +789,18 @@ public final class MiningProfitClient implements ClientModInitializer {
 			shaftCode = null;
 			shaftLast = null;
 			shaftDone = false;
+			tracker.inMineshaft = false;
 		}
-		if (shaftDone || !config.mineshaftNotify) return;
 		long now = System.currentTimeMillis();
 		if (shaftCode == null) {
+			// Read also with the notice off: mob drops count only in a mineshaft.
 			shaftCode = Mineshaft.codeFromSidebar(sidebarLines(client));
 			if (shaftCode == null) return;
 			shaftSeenAt = now;
+			tracker.inMineshaft = true;
+			if (config.debugLog) debug.simple("mineshaft-in", now);
 		}
+		if (shaftDone || !config.mineshaftNotify) return;
 		Mineshaft.Count c = Mineshaft.count(tabLines(client));
 		if (!c.equals(shaftLast)) {
 			shaftLast = c;

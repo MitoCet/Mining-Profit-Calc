@@ -20,7 +20,9 @@ class TrackerTest {
 		 "GLACITE":{"v":10,"fam":"GLACITE","name":"Glacite"},
 		 "ENCHANTED_GLACITE":{"v":1600,"fam":"GLACITE","name":"Enchanted Glacite"},
 		 "UMBER_KEY":{"v":50000,"name":"Umber Key"},
-		 "ENCHANTED_BREAD":{"v":300,"name":"Enchanted Bread"}
+		 "ENCHANTED_BREAD":{"v":300,"name":"Enchanted Bread"},
+		 "GLACITE_AMALGAMATION":{"v":2000000,"name":"Glacite Amalgamation"},
+		 "GLACITE_JEWEL":{"v":100000,"name":"Glacite Jewel"}
 		}}""");
 
 	private Tracker running() {
@@ -608,5 +610,53 @@ class TrackerTest {
 		t.onInventory(inv("Glacite", 500), 1000);
 		t.onInventory(inv(), 2000);
 		assertEquals(500 * 10, t.onInventory(inv("Glacite", 500), 2000 + Tracker.DROP_MS + 1), 1e-9);
+	}
+
+	@Test
+	void mobDropCountsInMineshaftOnly() {
+		Tracker t = running();
+		t.onInventory(List.of(), 0);
+		// Outside a mineshaft (e.g. taken from somewhere without a menu): not counted.
+		assertEquals(0, t.onInventory(List.of(Map.entry("Glacite Amalgamation", 1)), 1000), 1e-9);
+		t.onMenu(true, 1500); // put away in a chest, not dropped
+		t.onInventory(List.of(), 2000);
+		t.onMenu(false, 2500);
+		t.inMineshaft = true;
+		assertEquals(2_000_000, t.onInventory(List.of(Map.entry("Glacite Amalgamation", 1)), 5000), 1e-9);
+		assertEquals(2_000_000, t.sessionBreakdown.total(Breakdown.MOB), 1e-9);
+		// Put into the sacks later: not again.
+		t.onInventory(List.of(), 6000);
+		assertEquals(0, t.onSackMessage(List.of("  +1 Glacite Amalgamation (Mining Sack)"), 7000), 1e-9);
+		assertEquals(2_000_000, t.sessionCoins, 1e-9);
+	}
+
+	@Test
+	void mobDropStraightIntoSacksCounts() {
+		Tracker t = running();
+		t.onInventory(List.of(), 0);
+		assertEquals(0, t.onSackMessage(List.of("  +1 Glacite Jewel (Mining Sack)"), 1000), 1e-9);
+		t.inMineshaft = true;
+		assertEquals(100_000, t.onSackMessage(List.of("  +1 Glacite Jewel (Mining Sack)"), 2000), 1e-9);
+	}
+
+	@Test
+	void mobDropNotCountedInMenu() {
+		Tracker t = running();
+		t.inMineshaft = true;
+		t.onInventory(List.of(), 0);
+		t.onMenu(true, 500);
+		assertEquals(0, t.onInventory(List.of(Map.entry("Glacite Jewel", 2)), 1000), 1e-9);
+	}
+
+	@Test
+	void corpseLootMobDropNotCountedTwice() {
+		Tracker t = running();
+		t.inMineshaft = true;
+		t.onInventory(List.of(), 0);
+		t.onChatLine("  LAPIS CORPSE LOOT! ", 1000);
+		t.onChatLine("  REWARDS", 1000);
+		assertEquals(2_000_000, t.onChatLine("    Glacite Amalgamation", 1000), 1e-9);
+		assertEquals(0, t.onInventory(List.of(Map.entry("Glacite Amalgamation", 1)), 2000), 1e-9);
+		assertEquals(2_000_000, t.sessionCoins, 1e-9);
 	}
 }

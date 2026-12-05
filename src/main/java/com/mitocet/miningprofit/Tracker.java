@@ -23,6 +23,10 @@ import java.util.regex.Pattern;
  * - Pristine drops ("PRISTINE! You found Flawed X Gemstone xN!"): counted from chat, so they count
  *   even when the sack message is lost on a server change; the next sack message (or the
  *   inventory, sacks full) takes them off like corpse loot. Mito, 2026-12-04.
+ * - Rare drops of Glacite Mineshaft mobs (Glacite Amalgamation, Glacite Jewel, Glacite Chunk,
+ *   Littlefoot Fluff, see {@link #MOB_DROPS}): counted as they come into the inventory (or the
+ *   sacks) while in a mineshaft, under "Mob Drop". Their normal drops (Enchanted Glacite, Fine
+ *   gems) are mining items and already count. Mito, 2026-12-05.
  * - Frozen corpse loot ("... CORPSE LOOT!" then "REWARDS"): every priced item counts, also those
  *   that land in the inventory. Mining items from the loot also show up in the next sack message,
  *   so they are remembered for a while and taken off that sack message.
@@ -53,6 +57,44 @@ public final class Tracker {
 	private static final Pattern KEY_SAVED = Pattern.compile("^LUCKY! Your Resourceful perk saved your key from being consumed!$");
 
 	private final Supplier<Prices> prices;
+
+	/**
+	 * Rare drops of Glacite Mineshaft mobs (wiki: Glacite Maniacs drop Glacite Jewel 4% and Glacite
+	 * Chunk 0.1%; Littlefoot drops Glacite Amalgamation 5% and Littlefoot Fluff 0.75%). Bazaar ids
+	 * as in mod-values.json (Glacite Chunk is GLACITE_SHARD). Not mining items: they count only
+	 * while {@link #inMineshaft}. Mito, 2026-12-05.
+	 */
+	public static final java.util.Set<String> MOB_DROPS = java.util.Set.of(
+		"GLACITE_AMALGAMATION", "GLACITE_JEWEL", "GLACITE_SHARD", "LITTLEFOOT_FLUFF");
+	/** In a Glacite Mineshaft now (its code is on the scoreboard): mob drops count. Set by the client. */
+	public boolean inMineshaft;
+
+	static boolean mobDrop(Prices.Item item) {
+		return item != null && !item.mining() && MOB_DROPS.contains(item.id());
+	}
+
+	/** Mining items, and mob drops: what the inventory and sack bookkeeping follows. */
+	private static boolean tracked(Prices.Item item) {
+		return item != null && (item.mining() || mobDrop(item));
+	}
+
+	/** Family of an item for the bookkeeping: its mining family, or its own id for a mob drop. */
+	private static String fam(Prices.Item item) {
+		return item.mining() ? item.family() : "MOB_" + item.id();
+	}
+
+	private static String catOf(Prices.Item item) {
+		return item.mining() ? Breakdown.category(item.family()) : Breakdown.MOB;
+	}
+
+	private static String rowOf(Prices.Item item) {
+		if (item.mining()) return Breakdown.rowName(item.family());
+		return item.name() != null ? item.name() : Breakdown.title(item.id());
+	}
+
+	private static String unitOf(Prices.Item item) {
+		return item.mining() ? Breakdown.unit(item.id(), item.family()) : "";
+	}
 
 	// Totals, kept between game restarts.
 	public double totalCoins;
@@ -408,11 +450,11 @@ public final class Tracker {
 				if (item == null && p.loaded() && MINING_WORD.matcher(m.group(2)).find()) {
 					warn("Tanınmayan item: " + m.group(2).trim());
 				}
-				if (item == null || !item.mining()) continue;
+				if (item == null || !(item.mining() || (inMineshaft && mobDrop(item)))) continue;
 				if (amount > 0) {
 					if (crafted.containsKey(item.id())) {
 						// Its ingredients taken out of the sacks were used for this: forget them.
-						usedInSacks.remove(item.family());
+						usedInSacks.remove(fam(item));
 						continue;
 					}
 					amount -= useCredit(item.id(), amount);
@@ -421,8 +463,8 @@ public final class Tracker {
 					if (menu) amount = 0;
 					if (amount > 0) in.add(new Part(item, amount));
 				} else if (amount < 0) {
-					double left = toInventory(item.family(), -amount * item.value(), p);
-					if (left > 0) usedInSacks.computeIfAbsent(item.family(), (k) -> new ArrayList<>())
+					double left = toInventory(fam(item), -amount * item.value(), p);
+					if (left > 0) usedInSacks.computeIfAbsent(fam(item), (k) -> new ArrayList<>())
 						.add(new Used(item.value(), left, now));
 				}
 			}
@@ -446,14 +488,13 @@ public final class Tracker {
 		for (Part part : in) {
 			Prices.Item item = part.item();
 			double value = part.amount() * item.value();
-			value -= takeUsed(item.family(), item.value(), value);
+			value -= takeUsed(fam(item), item.value(), value);
 			if (value <= 0 || item.value() <= 0) continue;
-			String fam = item.family();
-			String cat = Breakdown.category(fam);
-			String row = Breakdown.rowName(fam);
-			note(cat, row, Breakdown.unit(item.id(), fam), value / item.value());
+			String cat = catOf(item);
+			String row = rowOf(item);
+			note(cat, row, unitOf(item), value / item.value());
 			noteCoins(cat, row, value);
-			byFamily.merge(fam, value, Double::sum);
+			byFamily.merge(fam(item), value, Double::sum);
 		}
 		double coins = 0;
 		for (double v : byFamily.values()) coins += v;
@@ -625,10 +666,9 @@ public final class Tracker {
 		count -= useCredit(item.id(), count);
 		double coins = count * item.value();
 		if (coins <= 0) return 0;
-		String fam = item.family();
-		String cat = Breakdown.category(fam);
-		String row = Breakdown.rowName(fam);
-		note(cat, row, Breakdown.unit(item.id(), fam), count);
+		String cat = catOf(item);
+		String row = rowOf(item);
+		note(cat, row, unitOf(item), count);
 		noteCoins(cat, row, coins);
 		earn(coins, now);
 		Change c = counted.get(item.id());
@@ -647,10 +687,9 @@ public final class Tracker {
 		double n = Math.min(c.count, count);
 		put(counted, item.id(), c.count - n, c.since);
 		double coins = n * item.value();
-		String fam = item.family();
-		String cat = Breakdown.category(fam);
-		String row = Breakdown.rowName(fam);
-		note(cat, row, Breakdown.unit(item.id(), fam), -n);
+		String cat = catOf(item);
+		String row = rowOf(item);
+		note(cat, row, unitOf(item), -n);
 		noteCoins(cat, row, -coins);
 		sessionCoins = Math.max(0, sessionCoins - coins);
 		totalCoins = Math.max(0, totalCoins - coins);
@@ -678,7 +717,7 @@ public final class Tracker {
 		Map<String, Double> counts = new HashMap<>();
 		for (Map.Entry<String, Integer> s : stacks) {
 			Prices.Item item = p.byName(s.getKey());
-			if (item != null && item.mining()) counts.merge(item.id(), (double) s.getValue(), Double::sum);
+			if (tracked(item)) counts.merge(item.id(), (double) s.getValue(), Double::sum);
 		}
 		if (inventory != null) {
 			Map<String, Double> diff = new HashMap<>(counts);
@@ -689,7 +728,7 @@ public final class Tracker {
 			for (Map.Entry<String, Double> e : diff.entrySet()) {
 				Prices.Item item = p.byId(e.getKey());
 				if (item == null || e.getValue() == 0) continue;
-				double[] io = famInOut.computeIfAbsent(item.family(), (k) -> new double[2]);
+				double[] io = famInOut.computeIfAbsent(fam(item), (k) -> new double[2]);
 				io[e.getValue() > 0 ? 0 : 1] += Math.abs(e.getValue()) * item.value();
 			}
 			boolean busy = inventoryBusy(now);
@@ -697,14 +736,15 @@ public final class Tracker {
 				Prices.Item item = p.byId(e.getKey());
 				double d = e.getValue();
 				if (item == null || d == 0) continue;
-				double[] io = famInOut.get(item.family());
+				double[] io = famInOut.get(fam(item));
 				double crafted = Math.min(io[0], io[1]);
 				double side = d > 0 ? io[0] : io[1];
 				double count = Math.abs(d) * (side > 0 ? 1 - crafted / side : 1);
 				if (count < 1e-9) continue;
 				// Mining items count as they come in (crafting between their forms nets out above),
 				// and not again when they go into the sacks (the "lost" pool below). Stash ones too.
-				if (d > 0 && running() && !busy && !movedFromSacks(item, now)) {
+				// Mob drops only count in a mineshaft (Mito, 2026-12-05).
+				if (d > 0 && running() && !busy && !movedFromSacks(item, now) && (item.mining() || inMineshaft)) {
 					double back = takeDropped(item.id(), count, now);
 					if (count - back > 1e-9) earned += earnInventory(item, count - back, now);
 				}
@@ -741,7 +781,7 @@ public final class Tracker {
 			Change dc = dropped.get(item.id());
 			if (dc != null) put(dropped, item.id(), dc.count - Math.min(dc.count, used), dc.since);
 		}
-		if (used >= amount || item.value() <= 0) return used;
+		if (used >= amount || item.value() <= 0 || !item.mining()) return used;
 		double value = (amount - used) * item.value();
 		for (Map.Entry<String, Change> e : new ArrayList<>(lost.entrySet())) {
 			Prices.Item from = p.byId(e.getKey());
@@ -765,7 +805,7 @@ public final class Tracker {
 		for (Map.Entry<String, Change> e : new ArrayList<>(gained.entrySet())) {
 			Prices.Item item = p.byId(e.getKey());
 			Change c = e.getValue();
-			if (item == null || !fam.equals(item.family()) || item.value() <= 0) continue;
+			if (item == null || !fam.equals(fam(item)) || item.value() <= 0) continue;
 			double used = Math.min(value, c.count * item.value());
 			value -= used;
 			put(gained, e.getKey(), c.count - used / item.value(), c.since);
@@ -817,7 +857,7 @@ public final class Tracker {
 				else corpseItems.remove(e.getKey());
 			}
 			Prices.Item item = p.byName(e.getKey());
-			if (item != null && item.mining()) useCredit(item.id(), t);
+			if (tracked(item)) useCredit(item.id(), t);
 		}
 	}
 
@@ -952,7 +992,8 @@ public final class Tracker {
 		if (item == null) return 0;
 		if (item.mining() && corpseMining != null) corpseMining.accept(item.id(), Math.round(count));
 		if (!running()) return 0;
-		if (item.mining()) {
+		// Mob drop items in the loot too: they land in the inventory, where they would count again.
+		if (tracked(item)) {
 			Credit c = credits.get(item.id());
 			credits.put(item.id(), new Credit((c == null ? 0 : c.count) + count, now + CORPSE_CREDIT_MS));
 		}

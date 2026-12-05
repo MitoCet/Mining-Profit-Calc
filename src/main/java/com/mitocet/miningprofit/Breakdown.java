@@ -18,6 +18,8 @@ public final class Breakdown {
 	public static final String OTHER = "Diğer";
 	public static final String FIESTA = "Fiesta";
 	public static final String CORPSE = "Corpse Loot";
+	/** Rare drops of Glacite Mineshaft mobs (Glacite Amalgamation, Glacite Jewel…), Mito 2026-12-05. */
+	public static final String MOB = "Mob Drop";
 	/** Classic ores (Coal, Iron, Gold, Diamond, Lapis, Redstone, Emerald, Quartz, Obsidian). */
 	public static final String ORE = "Ore";
 	/**

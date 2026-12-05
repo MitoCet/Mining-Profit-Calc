@@ -66,6 +66,11 @@ public final class Replay {
 				}
 				case "world" -> {
 					t.onWorldChange(now);
+					t.inMineshaft = false; // "mineshaft-in" follows when the new world is one
+					continue;
+				}
+				case "mineshaft-in" -> {
+					t.inMineshaft = true;
 					continue;
 				}
 				case "stash" -> {
