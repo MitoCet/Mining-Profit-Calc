@@ -22,7 +22,8 @@ class TrackerTest {
 		 "UMBER_KEY":{"v":50000,"name":"Umber Key"},
 		 "ENCHANTED_BREAD":{"v":300,"name":"Enchanted Bread"},
 		 "GLACITE_AMALGAMATION":{"v":2000000,"name":"Glacite Amalgamation"},
-		 "GLACITE_JEWEL":{"v":100000,"name":"Glacite Jewel"}
+		 "GLACITE_JEWEL":{"v":100000,"name":"Glacite Jewel"},
+		 "FINE_ONYX_GEM":{"v":30000,"fam":"GEM_ONYX","name":"Fine Onyx Gemstone"}
 		}}""");
 
 	private Tracker running() {
@@ -613,50 +614,38 @@ class TrackerTest {
 	}
 
 	@Test
-	void mobDropCountsInMineshaftOnly() {
+	void rareMobDropCountsFromChat() {
 		Tracker t = running();
-		t.onInventory(List.of(), 0);
-		// Outside a mineshaft (e.g. taken from somewhere without a menu): not counted.
-		assertEquals(0, t.onInventory(List.of(Map.entry("Glacite Amalgamation", 1)), 1000), 1e-9);
-		t.onMenu(true, 1500); // put away in a chest, not dropped
-		t.onInventory(List.of(), 2000);
-		t.onMenu(false, 2500);
-		t.inMineshaft = true;
-		assertEquals(2_000_000, t.onInventory(List.of(Map.entry("Glacite Amalgamation", 1)), 5000), 1e-9);
-		assertEquals(2_000_000, t.sessionBreakdown.total(Breakdown.MOB), 1e-9);
-		// Put into the sacks later: not again.
-		t.onInventory(List.of(), 6000);
-		assertEquals(0, t.onSackMessage(List.of("  +1 Glacite Amalgamation (Mining Sack)"), 7000), 1e-9);
-		assertEquals(2_000_000, t.sessionCoins, 1e-9);
+		assertEquals(2_000_000, t.onChatLine("§6§lRARE DROP! §r§6Glacite Amalgamation §r§b(+§r§b120% §r§b✯ Magic Find§r§b)", 1000), 1e-9);
+		assertEquals(100_000, t.onChatLine("RARE DROP! Glacite Jewel", 2000), 1e-9);
+		assertEquals(200_000, t.onChatLine("RARE DROP! Glacite Jewel x2 (+120 ✯ Magic Find)", 3000), 1e-9);
+		assertEquals(2_300_000, t.sessionBreakdown.total(Breakdown.MOB), 1e-9);
+		assertEquals(2_300_000, t.sessionCoins, 1e-9);
 	}
 
 	@Test
-	void mobDropStraightIntoSacksCounts() {
+	void rareDropOfOtherItemsIgnored() {
 		Tracker t = running();
-		t.onInventory(List.of(), 0);
-		assertEquals(0, t.onSackMessage(List.of("  +1 Glacite Jewel (Mining Sack)"), 1000), 1e-9);
-		t.inMineshaft = true;
-		assertEquals(100_000, t.onSackMessage(List.of("  +1 Glacite Jewel (Mining Sack)"), 2000), 1e-9);
+		// Fine gems from the same mobs count from the sacks, not from this message.
+		assertEquals(0, t.onChatLine("RARE DROP! Fine Onyx Gemstone (+120% ✯ Magic Find)", 1000), 1e-9);
+		assertEquals(0, t.onChatLine("RARE DROP! Enchanted Bread", 1000), 1e-9);
+		assertEquals(0, t.sessionCoins, 1e-9);
 	}
 
 	@Test
-	void mobDropNotCountedInMenu() {
+	void mobDropInInventoryOrCorpseLootNotCountedAgain() {
 		Tracker t = running();
-		t.inMineshaft = true;
 		t.onInventory(List.of(), 0);
-		t.onMenu(true, 500);
-		assertEquals(0, t.onInventory(List.of(Map.entry("Glacite Jewel", 2)), 1000), 1e-9);
-	}
-
-	@Test
-	void corpseLootMobDropNotCountedTwice() {
-		Tracker t = running();
-		t.inMineshaft = true;
-		t.onInventory(List.of(), 0);
-		t.onChatLine("  LAPIS CORPSE LOOT! ", 1000);
-		t.onChatLine("  REWARDS", 1000);
-		assertEquals(2_000_000, t.onChatLine("    Glacite Amalgamation", 1000), 1e-9);
+		t.onChatLine("RARE DROP! Glacite Amalgamation", 1000);
+		// It lands in the inventory, or a Glacite Jewel goes to the sacks: nothing more.
 		assertEquals(0, t.onInventory(List.of(Map.entry("Glacite Amalgamation", 1)), 2000), 1e-9);
+		assertEquals(0, t.onSackMessage(List.of("  +1 Glacite Jewel (Dwarven Sack)"), 3000), 1e-9);
 		assertEquals(2_000_000, t.sessionCoins, 1e-9);
+	}
+
+	@Test
+	void rareDropNotCountedWhileStopped() {
+		Tracker t = new Tracker(() -> PRICES);
+		assertEquals(0, t.onChatLine("RARE DROP! Glacite Amalgamation", 1000), 1e-9);
 	}
 }
