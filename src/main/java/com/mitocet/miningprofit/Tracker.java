@@ -23,6 +23,11 @@ import java.util.regex.Pattern;
  * - Pristine drops ("PRISTINE! You found Flawed X Gemstone xN!"): counted from chat, so they count
  *   even when the sack message is lost on a server change; the next sack message (or the
  *   inventory, sacks full) takes them off like corpse loot. Mito, 2026-12-04.
+ * - Rare drops of mobs ("RARE DROP! Glacite Amalgamation"…, see {@link #MOB_DROPS}, and the Fine
+ *   gems of Glacite Mineshaft mobs): counted from that chat message only, under "Mob Drop".
+ *   MOB_DROPS are not mining items, so the sack or inventory never counts them; mining items
+ *   (Fine gems) are taken off the next sack message/inventory like Pristine drops. Corpse loot
+ *   has no RARE DROP message, so it is not mixed in. Mito, 2026-12-05.
  * - Frozen corpse loot ("... CORPSE LOOT!" then "REWARDS"): every priced item counts, also those
  *   that land in the inventory. Mining items from the loot also show up in the next sack message,
  *   so they are remembered for a while and taken off that sack message.
@@ -50,6 +55,22 @@ public final class Tracker {
 	 * as SkyHanni's GemstoneMoneyPerHour.pristineMessagePattern (LGPL-2.1, colour codes stripped).
 	 */
 	static final Pattern PRISTINE = Pattern.compile("^PRISTINE! You found .*?(Flawed [A-Za-z]+ Gemstone) x([\\d,]+)!?$");
+	/**
+	 * "RARE DROP! Glacite Jewel (+120% ✯ Magic Find)": since 2026-11-17 Hypixel sends it for every
+	 * drop with a base chance of 5% or lower (wiki, Changelog/2026/November 17). Format as SkyHanni
+	 * reads it (RareDropMessages, GhostTracker; LGPL-2.1, colour codes stripped), with an optional
+	 * count ("2x Name" or "Name x2") in case a double drop shows one.
+	 */
+	static final Pattern RARE_DROP = Pattern.compile("^RARE DROP! (?:([\\d,]+)x )?(.+?)(?: x([\\d,]+))?(?: \\(.*\\))?!?$");
+	/**
+	 * Rare drops of Glacite Mineshaft mobs that count (wiki: Glacite Maniacs drop Glacite Jewel 4%
+	 * and Glacite Chunk 0.1%; Littlefoot drops Glacite Amalgamation 5% and Littlefoot Fluff 0.75%).
+	 * Ids as in mod-values.json (Glacite Chunk is GLACITE_SHARD). Their normal drops (Enchanted
+	 * Glacite) are mining items and count from the sacks; their Fine gems (also a RARE DROP) count
+	 * from the message under Mob Drop too (see rareDrop). Mito, 2026-12-05.
+	 */
+	public static final java.util.Set<String> MOB_DROPS = java.util.Set.of(
+		"GLACITE_AMALGAMATION", "GLACITE_JEWEL", "GLACITE_SHARD", "LITTLEFOOT_FLUFF");
 	private static final Pattern KEY_SAVED = Pattern.compile("^LUCKY! Your Resourceful perk saved your key from being consumed!$");
 
 	private final Supplier<Prices> prices;
@@ -844,6 +865,11 @@ public final class Tracker {
 			if (item != null && item.mining()) supercrafted.put(item.id(), now);
 			return 0;
 		}
+		Matcher rare = RARE_DROP.matcher(line);
+		if (rare.matches()) {
+			String n = rare.group(1) != null ? rare.group(1) : rare.group(3);
+			return rareDrop(rare.group(2), n == null ? 1 : number(n), now);
+		}
 		Matcher pristine = PRISTINE.matcher(line);
 		if (pristine.matches()) return pristine(pristine.group(1), number(pristine.group(2)), now);
 		// As SkyHanni reads it: the message keeps the key of the corpse being looted, or else of
@@ -963,6 +989,34 @@ public final class Tracker {
 			note(cat, row, "", count);
 			noteCoins(cat, row, coins);
 		}
+		earn(coins, now);
+		return coins;
+	}
+
+	// ---------- mob rare drops ----------
+	/**
+	 * A RARE DROP of a mob: {@link #MOB_DROPS}, and mining items (the Fine gems Glacite Maniacs drop,
+	 * Mito 2026-12-05), counted now under Mob Drop. A mining item also goes into the sacks (or the
+	 * inventory): like a Pristine drop, a credit takes it off there, and the API sack check is told.
+	 */
+	private double rareDrop(String name, double count, long now) {
+		if (count <= 0) return 0;
+		Prices.Item item = prices.get().byName(name);
+		if (item == null || !(item.mining() || MOB_DROPS.contains(item.id()))) return 0;
+		if (item.mining()) {
+			if (corpseMining != null) corpseMining.accept(item.id(), Math.round(count));
+			if (!running()) return 0;
+			Credit c = credits.get(item.id());
+			credits.put(item.id(), new Credit((c == null ? 0 : c.count) + count, now + CORPSE_CREDIT_MS));
+			Credit seen = corpseItems.get(key(name));
+			corpseItems.put(key(name), new Credit((seen == null ? 0 : seen.count) + count, now + CORPSE_CREDIT_MS));
+		}
+		if (!running()) return 0;
+		double coins = count * item.value();
+		if (coins <= 0) return 0;
+		String row = item.name() != null ? item.name() : name;
+		note(Breakdown.MOB, row, "", count);
+		noteCoins(Breakdown.MOB, row, coins);
 		earn(coins, now);
 		return coins;
 	}

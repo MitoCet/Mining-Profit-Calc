@@ -43,7 +43,7 @@ public final class Help {
 			new Entry("sekme", "/kazanc sekme", "Session / Toplam sekmesi",
 				"Kutuda Session (bu session) ile Toplam (tüm zamanlar) arasında geçer. Kutudaki yazıya tıklayarak da değişir."),
 			new Entry("buyuk", "/kazanc buyuk", "Büyük kutu: başlıklara ayrılmış",
-				"Kazanç Gemstone, Dwarven Metal, Corpse Loot, Fiesta, Diğer başlıklarına ayrılır. T ile sohbeti açıp başlığa tıklayınca neyden kaç tane geldiği yazar. Kutudaki [+] de aynısını yapar."),
+				"Kazanç Gemstone, Dwarven Metal, Corpse Loot, Mob Drop, Fiesta, Diğer başlıklarına ayrılır. Mob Drop: mob'ların nadir dropları (Glacite Amalgamation, Glacite Jewel, Glacite Chunk, Littlefoot Fluff, Fine gem'ler), sohbetteki RARE DROP! mesajından sayılır. T ile sohbeti açıp başlığa tıklayınca neyden kaç tane geldiği yazar. Kutudaki [+] de aynısını yapar."),
 			new Entry("kucuk", "/kazanc kucuk", "Küçük kutu: kazanç, saatlik, süre",
 				"Kutuda sadece kazanç, saatlik ve süre görünür. Kutudaki [-] de aynısını yapar."),
 			new Entry("goster", "/kazanc goster", "Durmuşken de kutuyu göster",

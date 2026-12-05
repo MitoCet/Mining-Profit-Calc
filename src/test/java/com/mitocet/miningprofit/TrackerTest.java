@@ -20,7 +20,10 @@ class TrackerTest {
 		 "GLACITE":{"v":10,"fam":"GLACITE","name":"Glacite"},
 		 "ENCHANTED_GLACITE":{"v":1600,"fam":"GLACITE","name":"Enchanted Glacite"},
 		 "UMBER_KEY":{"v":50000,"name":"Umber Key"},
-		 "ENCHANTED_BREAD":{"v":300,"name":"Enchanted Bread"}
+		 "ENCHANTED_BREAD":{"v":300,"name":"Enchanted Bread"},
+		 "GLACITE_AMALGAMATION":{"v":2000000,"name":"Glacite Amalgamation"},
+		 "GLACITE_JEWEL":{"v":100000,"name":"Glacite Jewel"},
+		 "FINE_ONYX_GEM":{"v":30000,"fam":"GEM_ONYX","name":"Fine Onyx Gemstone"}
 		}}""");
 
 	private Tracker running() {
@@ -608,5 +611,50 @@ class TrackerTest {
 		t.onInventory(inv("Glacite", 500), 1000);
 		t.onInventory(inv(), 2000);
 		assertEquals(500 * 10, t.onInventory(inv("Glacite", 500), 2000 + Tracker.DROP_MS + 1), 1e-9);
+	}
+
+	@Test
+	void rareMobDropCountsFromChat() {
+		Tracker t = running();
+		assertEquals(2_000_000, t.onChatLine("§6§lRARE DROP! §r§6Glacite Amalgamation §r§b(+§r§b120% §r§b✯ Magic Find§r§b)", 1000), 1e-9);
+		assertEquals(100_000, t.onChatLine("RARE DROP! Glacite Jewel", 2000), 1e-9);
+		assertEquals(200_000, t.onChatLine("RARE DROP! Glacite Jewel x2 (+120 ✯ Magic Find)", 3000), 1e-9);
+		assertEquals(2_300_000, t.sessionBreakdown.total(Breakdown.MOB), 1e-9);
+		assertEquals(2_300_000, t.sessionCoins, 1e-9);
+	}
+
+	@Test
+	void rareDropOfOtherItemsIgnored() {
+		Tracker t = running();
+		assertEquals(0, t.onChatLine("RARE DROP! Enchanted Bread", 1000), 1e-9);
+		assertEquals(0, t.sessionCoins, 1e-9);
+	}
+
+	@Test
+	void rareDropFineGemIsMobDropAndNotCountedAgainFromSack() {
+		Tracker t = running();
+		assertEquals(30_000, t.onChatLine("RARE DROP! Fine Onyx Gemstone (+120% ✯ Magic Find)", 1000), 1e-9);
+		assertEquals(30_000, t.sessionBreakdown.total(Breakdown.MOB), 1e-9);
+		assertEquals(0, t.sessionBreakdown.total(Breakdown.GEMSTONE), 1e-9);
+		// It goes into the Gemstone Sack: that sack line adds only what was mined besides it.
+		assertEquals(20 * 5, t.onSackMessage(List.of("  +1 Fine Onyx Gemstone (Gemstone Sack)\n  +20 Rough Onyx Gemstone (Gemstone Sack)"), 20_000), 1e-9);
+		assertEquals(30_000 + 20 * 5, t.sessionCoins, 1e-9);
+	}
+
+	@Test
+	void mobDropInInventoryOrCorpseLootNotCountedAgain() {
+		Tracker t = running();
+		t.onInventory(List.of(), 0);
+		t.onChatLine("RARE DROP! Glacite Amalgamation", 1000);
+		// It lands in the inventory, or a Glacite Jewel goes to the sacks: nothing more.
+		assertEquals(0, t.onInventory(List.of(Map.entry("Glacite Amalgamation", 1)), 2000), 1e-9);
+		assertEquals(0, t.onSackMessage(List.of("  +1 Glacite Jewel (Dwarven Sack)"), 3000), 1e-9);
+		assertEquals(2_000_000, t.sessionCoins, 1e-9);
+	}
+
+	@Test
+	void rareDropNotCountedWhileStopped() {
+		Tracker t = new Tracker(() -> PRICES);
+		assertEquals(0, t.onChatLine("RARE DROP! Glacite Amalgamation", 1000), 1e-9);
 	}
 }
