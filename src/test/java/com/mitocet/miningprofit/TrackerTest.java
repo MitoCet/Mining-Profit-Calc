@@ -626,10 +626,19 @@ class TrackerTest {
 	@Test
 	void rareDropOfOtherItemsIgnored() {
 		Tracker t = running();
-		// Fine gems from the same mobs count from the sacks, not from this message.
-		assertEquals(0, t.onChatLine("RARE DROP! Fine Onyx Gemstone (+120% ✯ Magic Find)", 1000), 1e-9);
 		assertEquals(0, t.onChatLine("RARE DROP! Enchanted Bread", 1000), 1e-9);
 		assertEquals(0, t.sessionCoins, 1e-9);
+	}
+
+	@Test
+	void rareDropFineGemIsMobDropAndNotCountedAgainFromSack() {
+		Tracker t = running();
+		assertEquals(30_000, t.onChatLine("RARE DROP! Fine Onyx Gemstone (+120% ✯ Magic Find)", 1000), 1e-9);
+		assertEquals(30_000, t.sessionBreakdown.total(Breakdown.MOB), 1e-9);
+		assertEquals(0, t.sessionBreakdown.total(Breakdown.GEMSTONE), 1e-9);
+		// It goes into the Gemstone Sack: that sack line adds only what was mined besides it.
+		assertEquals(20 * 5, t.onSackMessage(List.of("  +1 Fine Onyx Gemstone (Gemstone Sack)\n  +20 Rough Onyx Gemstone (Gemstone Sack)"), 20_000), 1e-9);
+		assertEquals(30_000 + 20 * 5, t.sessionCoins, 1e-9);
 	}
 
 	@Test

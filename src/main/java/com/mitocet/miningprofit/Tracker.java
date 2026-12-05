@@ -23,10 +23,11 @@ import java.util.regex.Pattern;
  * - Pristine drops ("PRISTINE! You found Flawed X Gemstone xN!"): counted from chat, so they count
  *   even when the sack message is lost on a server change; the next sack message (or the
  *   inventory, sacks full) takes them off like corpse loot. Mito, 2026-12-04.
- * - Rare drops of Glacite Mineshaft mobs ("RARE DROP! Glacite Amalgamation"…, see {@link #MOB_DROPS}):
- *   counted from that chat message only, under "Mob Drop". They are not mining items, so the
- *   sack or inventory never counts them, and corpse loot (no RARE DROP message) is not mixed in.
- *   Mito, 2026-12-05.
+ * - Rare drops of mobs ("RARE DROP! Glacite Amalgamation"…, see {@link #MOB_DROPS}, and the Fine
+ *   gems of Glacite Mineshaft mobs): counted from that chat message only, under "Mob Drop".
+ *   MOB_DROPS are not mining items, so the sack or inventory never counts them; mining items
+ *   (Fine gems) are taken off the next sack message/inventory like Pristine drops. Corpse loot
+ *   has no RARE DROP message, so it is not mixed in. Mito, 2026-12-05.
  * - Frozen corpse loot ("... CORPSE LOOT!" then "REWARDS"): every priced item counts, also those
  *   that land in the inventory. Mining items from the loot also show up in the next sack message,
  *   so they are remembered for a while and taken off that sack message.
@@ -65,7 +66,8 @@ public final class Tracker {
 	 * Rare drops of Glacite Mineshaft mobs that count (wiki: Glacite Maniacs drop Glacite Jewel 4%
 	 * and Glacite Chunk 0.1%; Littlefoot drops Glacite Amalgamation 5% and Littlefoot Fluff 0.75%).
 	 * Ids as in mod-values.json (Glacite Chunk is GLACITE_SHARD). Their normal drops (Enchanted
-	 * Glacite, Fine gems) are mining items and count from the sacks already. Mito, 2026-12-05.
+	 * Glacite) are mining items and count from the sacks; their Fine gems (also a RARE DROP) count
+	 * from the message under Mob Drop too (see rareDrop). Mito, 2026-12-05.
 	 */
 	public static final java.util.Set<String> MOB_DROPS = java.util.Set.of(
 		"GLACITE_AMALGAMATION", "GLACITE_JEWEL", "GLACITE_SHARD", "LITTLEFOOT_FLUFF");
@@ -992,11 +994,24 @@ public final class Tracker {
 	}
 
 	// ---------- mob rare drops ----------
-	/** A RARE DROP of a mineshaft mob ({@link #MOB_DROPS}): counted now, under Mob Drop. */
+	/**
+	 * A RARE DROP of a mob: {@link #MOB_DROPS}, and mining items (the Fine gems Glacite Maniacs drop,
+	 * Mito 2026-12-05), counted now under Mob Drop. A mining item also goes into the sacks (or the
+	 * inventory): like a Pristine drop, a credit takes it off there, and the API sack check is told.
+	 */
 	private double rareDrop(String name, double count, long now) {
-		if (!running() || count <= 0) return 0;
+		if (count <= 0) return 0;
 		Prices.Item item = prices.get().byName(name);
-		if (item == null || !MOB_DROPS.contains(item.id())) return 0;
+		if (item == null || !(item.mining() || MOB_DROPS.contains(item.id()))) return 0;
+		if (item.mining()) {
+			if (corpseMining != null) corpseMining.accept(item.id(), Math.round(count));
+			if (!running()) return 0;
+			Credit c = credits.get(item.id());
+			credits.put(item.id(), new Credit((c == null ? 0 : c.count) + count, now + CORPSE_CREDIT_MS));
+			Credit seen = corpseItems.get(key(name));
+			corpseItems.put(key(name), new Credit((seen == null ? 0 : seen.count) + count, now + CORPSE_CREDIT_MS));
+		}
+		if (!running()) return 0;
 		double coins = count * item.value();
 		if (coins <= 0) return 0;
 		String row = item.name() != null ? item.name() : name;
