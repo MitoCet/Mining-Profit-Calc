@@ -22,6 +22,8 @@ public final class HistoryScreen extends Screen {
 	private static final int PANEL = 0xC0000000;
 	private static final int BORDER = 0xFF555555;
 	private static final int SELECTED = 0xFF3D5A8A;
+	/** Mining Fiesta mark (gold). */
+	static final int FIESTA = 0xFFFFAA00;
 
 	private final MiningProfitClient mod;
 	/** Chosen session: its start, or LIVE for the session running now. */
@@ -36,6 +38,7 @@ public final class HistoryScreen extends Screen {
 	private Button keyCostButton;
 	private Button tagButton;
 	private Button filterButton;
+	private Button fiestaButton;
 	/** The list starts lower than the details: the method filter button sits above it. */
 	private int listTop;
 	/** The detail lines drawn last and the first one shown, for clicks on a family (hand-put items). */
@@ -78,9 +81,16 @@ public final class HistoryScreen extends Screen {
 		// Mining method filter (Mito, 2026-11-29): only that tag's sessions, with their total and per hour.
 		filterButton = addRenderableWidget(Button.builder(filterText(), (b) ->
 			Minecraft.getInstance().gui.setScreen(new TagScreen(mod, null, TagScreen.Mode.FILTER, this)))
-			.pos(listX, top).size(listW, 20).build());
+			.pos(listX, top).size(listW - fiestaW() - 4, 20).build());
 		filterButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
 			"Sadece bir yöntemin (etiketin) sessionlarını göster; üstte o yöntemin toplam kazancı, süresi ve saatliği yazar.")));
+		// Mining Fiesta filter (Mito, 2026-12-06): Hepsi → Var → Yok.
+		fiestaButton = addRenderableWidget(Button.builder(fiestaText(), (b) -> {
+			mod.menuNextFiestaFilter();
+			b.setMessage(fiestaText());
+		}).pos(listX + listW - fiestaW(), top).size(fiestaW(), 20).build());
+		fiestaButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+			"Var: sadece Mining Fiesta sırasında geçen sessionlar (süresinin en az yarısı). Yok: Fiesta'sız olanlar. Üstte onların toplamı ve saatliği yazar.")));
 		// Same setting as /kazanc anahtar; the list and details are drawn with it every frame,
 		// so the totals change at once (retroactive).
 		keyCostButton = addRenderableWidget(Button.builder(keyCostText(), (b) -> {
@@ -123,6 +133,15 @@ public final class HistoryScreen extends Screen {
 		return Component.literal("Yöntem: " + (f == null ? "Hepsi" : (f.equals(History.UNTAGGED) ? "§7" : "§d") + History.filterName(f)));
 	}
 
+	private int fiestaW() {
+		return Math.max(70, listW * 2 / 5);
+	}
+
+	private Component fiestaText() {
+		String f = mod.history().activeFiestaFilter();
+		return Component.literal("Fiesta: " + (f == null ? "Hepsi" : f.equals(History.FIESTA_YES) ? "§6Var" : "§7Yok"));
+	}
+
 	private Component keyCostText() {
 		return Component.literal("Anahtarlı corpse: " + (mod.config.keyCost ? "§aAçık" : "Kapalı"));
 	}
@@ -161,8 +180,9 @@ public final class HistoryScreen extends Screen {
 	private List<History.Session> entries(long now) {
 		List<History.Session> out = new ArrayList<>();
 		String f = mod.history().activeFilter();
-		if (mod.hasLiveSession(now) && History.matches(mod.history().liveTag, f)) out.add(null);
-		for (History.Session s : mod.history().newestFirst()) if (History.matches(s.tag, f)) out.add(s);
+		String fi = mod.history().activeFiestaFilter();
+		if (mod.hasLiveSession(now) && History.matches(mod.history().liveTag, f) && History.matchesFiesta(mod.liveRecord(now), fi)) out.add(null);
+		for (History.Session s : mod.history().newestFirst()) if (History.matches(s.tag, f) && History.matchesFiesta(s, fi)) out.add(s);
 		return out;
 	}
 
@@ -193,6 +213,7 @@ public final class HistoryScreen extends Screen {
 		deleteButton.active = !live && sel != null;
 		tagButton.active = sel != null;
 		filterButton.setMessage(filterText());
+		fiestaButton.setMessage(fiestaText());
 
 		super.extractRenderState(g, mouseX, mouseY, a);
 
@@ -201,14 +222,17 @@ public final class HistoryScreen extends Screen {
 		long totalMs = mod.tracker.totalMs(now);
 		// Overall hourly profit: Toplam coins over Toplam active time (same as the HUD's Toplam tab).
 		String filter = mod.history().activeFilter();
-		if (filter == null) {
+		String fiesta = mod.history().activeFiestaFilter();
+		if (filter == null && fiesta == null) {
 			g.centeredText(font, Component.literal("Toplam: " + Format.count(total) + " coin · " + Format.time(totalMs)
 				+ " · §e" + Format.coins(Tracker.perHour(total, totalMs)) + "/sa§r · " + mod.history().sessions.size() + " session"),
 				width / 2, 19, History.MUTED);
 		} else {
-			// Only this method: its sessions (the running one too if it has the tag) added up.
-			History.Sum sum = mod.history().sum(filter, mod.hasLiveSession(now) ? mod.liveRecord(now) : null, mod.config.keyCost);
-			g.centeredText(font, Component.literal((filter.equals(History.UNTAGGED) ? "Etiketsiz" : "§d" + filter) + "§7: "
+			// Only this method / Fiesta or not: those sessions (the running one too if it passes) added up.
+			History.Sum sum = mod.history().sum(filter, fiesta, mod.hasLiveSession(now) ? mod.liveRecord(now) : null, mod.config.keyCost);
+			String name = filter == null ? "" : filter.equals(History.UNTAGGED) ? "§7Etiketsiz" : "§d" + filter;
+			if (fiesta != null) name += (name.isEmpty() ? "" : "§7 + ") + (fiesta.equals(History.FIESTA_YES) ? "§6Fiesta'lı" : "§7Fiesta'sız");
+			g.centeredText(font, Component.literal(name + "§7: "
 				+ Format.count(sum.coins()) + " coin · " + Format.time(sum.ms()) + " · §e" + Format.coins(sum.perHour()) + "/sa§7 · "
 				+ sum.count() + " session  §8(Hepsi: " + Format.coins(total) + " · " + Format.coins(Tracker.perHour(total, totalMs)) + "/sa)"),
 				width / 2, 19, History.MUTED);
@@ -219,7 +243,7 @@ public final class HistoryScreen extends Screen {
 		int visible = (listBottom - listTop - 4) / ROW;
 		listScroll = Math.max(0, Math.min(listScroll, Math.max(0, rows.size() - visible)));
 		int first = (int) listScroll;
-		if (rows.isEmpty()) g.text(font, filter == null ? "Kayıtlı session yok." : "Bu yöntemde session yok.", listX + 6, listTop + 6, History.MUTED, true);
+		if (rows.isEmpty()) g.text(font, filter == null && fiesta == null ? "Kayıtlı session yok." : "Bu filtrede session yok.", listX + 6, listTop + 6, History.MUTED, true);
 		for (int i = first; i < rows.size() && i < first + visible; i++) {
 			History.Session s = rows.get(i);
 			int y = listTop + 2 + (i - first) * ROW;
@@ -233,8 +257,14 @@ public final class HistoryScreen extends Screen {
 			g.text(font, value, valueX, y + 2, History.GOOD, true);
 			// Method tag next to the date (first row), cut short so it never reaches the coins. Filtered, every row
 			// has the same tag, so it is left out there.
+			// Mining Fiesta mark right after the date ("Fiesta" / "Fiesta %40"), then the tag.
+			int tagX = listX + 6 + font.width(name + "  ");
+			String mark = History.fiestaMark(r);
+			if (mark != null && tagX + font.width(mark) <= valueX - 6) {
+				g.text(font, mark, tagX, y + 2, FIESTA, true);
+				tagX += font.width(mark + "  ");
+			}
 			if (filter == null && r.tag != null && !r.tag.isEmpty()) {
-				int tagX = listX + 6 + font.width(name + "  ");
 				g.text(font, fit(r.tag, valueX - 6 - tagX), tagX, y + 2, TagScreen.TAG, true);
 			}
 			String info = Format.time(r.ms) + " · " + Format.coins(Tracker.perHour(coins, r.ms)) + "/sa";
@@ -299,6 +329,14 @@ public final class HistoryScreen extends Screen {
 				detailScroll = 0;
 			}
 			return true;
+		}
+		// The Fiesta line: mark the session by hand (as detected → Evet → Hayır).
+		if (mx >= detailX && mx < detailX + detailW && my >= top + 5 && my < bottom) {
+			int i = shownStart + (int) ((my - top - 5) / LINE);
+			if (i >= 0 && i < shownLines.size() && History.FIESTA_CLICK.equals(shownLines.get(i).click())) {
+				mod.menuToggleFiesta(chosen == LIVE ? null : chosenSession());
+				return true;
+			}
 		}
 		// A family with items put into the sacks by hand: take them off Düzelt (or count them again).
 		if (shownCheck != null && mx >= detailX && mx < detailX + detailW && my >= top + 5 && my < bottom) {

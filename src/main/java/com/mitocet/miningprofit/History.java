@@ -34,6 +34,18 @@ public final class History {
 	/** Longest tag name. */
 	public static final int TAG_MAX = 40;
 
+	/**
+	 * Mining Fiesta (Mito, 2026-12-06): counted time of the running session while a Fiesta was on,
+	 * why it was on last, and a hand mark (null = as detected); saved with it when it ends.
+	 */
+	public long liveFiestaMs;
+	public String liveFiestaBy;
+	public Boolean liveFiestaHand;
+	/** The history menu's Fiesta filter: null = all, {@link #FIESTA_YES}, {@link #FIESTA_NO}. */
+	public String fiestaFilter;
+	public static final String FIESTA_YES = "var";
+	public static final String FIESTA_NO = "yok";
+
 	public static final class Session {
 		/** When it started (ms); also its id. */
 		public long start;
@@ -47,6 +59,79 @@ public final class History {
 		public Check check;
 		/** Mining method tag (one per session); null = none. */
 		public String tag;
+		/**
+		 * Counted time while a Mining Fiesta was on; -1 = saved before Fiesta was recorded
+		 * (then a Fiesta drop in its earnings says it was one).
+		 */
+		public long fiestaMs = -1;
+		/** Why the Fiesta counted as on ("Cole (mayor)", "tab listesi", "Fiesta dropı"); null = never on. */
+		public String fiestaBy;
+		/** Marked by hand in /kazanc gecmis: TRUE Fiesta, FALSE not; null = as detected. */
+		public Boolean fiestaHand;
+	}
+
+	// ---------- Mining Fiesta ----------
+
+	/** Share of the session's counted time during a Fiesta (0..1). */
+	public static double fiestaShare(Session s) {
+		if (s.fiestaHand != null) return s.fiestaHand ? 1 : 0;
+		if (s.fiestaMs < 0) return fiestaDrops(s) ? 1 : 0;
+		if (s.ms <= 0) return s.fiestaMs > 0 || s.fiestaBy != null ? 1 : 0;
+		return Math.min(1, s.fiestaMs / (double) s.ms);
+	}
+
+	/** It earned Glossy Gemstones or Refined Minerals, which only drop during a Fiesta. */
+	public static boolean fiestaDrops(Session s) {
+		return s.breakdown != null && s.breakdown.total(Breakdown.FIESTA) > 0;
+	}
+
+	/** Counts as a Fiesta session in the filter: at least half of its time (or marked by hand). */
+	public static boolean isFiesta(Session s) {
+		return fiestaShare(s) >= 0.5;
+	}
+
+	/** List mark next to the date: "Fiesta", "Fiesta %40", or null. */
+	public static String fiestaMark(Session s) {
+		double f = fiestaShare(s);
+		if (f <= 0) return null;
+		if (f >= 0.95) return "Fiesta";
+		return "Fiesta %" + Math.max(1, Math.round(f * 100));
+	}
+
+	/** Whether a session passes the Fiesta filter (null = all). */
+	public static boolean matchesFiesta(Session s, String filter) {
+		if (filter == null) return true;
+		return isFiesta(s) == FIESTA_YES.equals(filter);
+	}
+
+	/** The Fiesta filter, or null if it holds something unknown. */
+	public String activeFiestaFilter() {
+		if (fiestaFilter != null && !fiestaFilter.equals(FIESTA_YES) && !fiestaFilter.equals(FIESTA_NO)) fiestaFilter = null;
+		return fiestaFilter;
+	}
+
+	/** Menu button: Hepsi → Var → Yok → Hepsi. */
+	public void nextFiestaFilter() {
+		String f = activeFiestaFilter();
+		fiestaFilter = f == null ? FIESTA_YES : f.equals(FIESTA_YES) ? FIESTA_NO : null;
+	}
+
+	/** Hand mark in the menu: as detected → Evet → Hayır → as detected. */
+	public static Boolean nextHand(Boolean b) {
+		return b == null ? Boolean.TRUE : b ? Boolean.FALSE : null;
+	}
+
+	/** The detail pane's Fiesta line. */
+	public static String fiestaText(Session s) {
+		String click = " §7(tıkla: elle değiştir)";
+		if (s.fiestaHand != null) return "Fiesta: " + (s.fiestaHand ? "§6Evet" : "§7Hayır") + " §7(elle işaretlendi · tıkla: değiştir)";
+		if (s.fiestaMs < 0) return fiestaDrops(s) ? "Fiesta: §6Evet §7(eski kayıt, Fiesta dropı var)" + click
+			: "Fiesta: §7Hayır (eski kayıt, Fiesta dropı yok)" + click;
+		double f = fiestaShare(s);
+		String by = s.fiestaBy != null ? " · " + s.fiestaBy : "";
+		if (f <= 0) return "Fiesta: §7Hayır" + click;
+		if (f >= 0.95) return "Fiesta: §6Evet, bütün session §7(" + (by.isEmpty() ? "" : by.substring(3) + " · ") + "tıkla: elle değiştir)";
+		return "Fiesta: §6Kısmen " + Format.time(s.fiestaMs) + " / " + Format.time(s.ms) + " (%" + Math.round(f * 100) + ")§7" + by + " · tıkla: elle değiştir";
 	}
 
 	/** What an API sack check found. */
@@ -292,13 +377,18 @@ public final class History {
 
 	/** Adds up the sessions ({@code live} may be null) that pass the filter. */
 	public Sum sum(String filter, Session live, boolean keys) {
+		return sum(filter, null, live, keys);
+	}
+
+	/** {@link #sum} with the Fiesta filter too (null = all). */
+	public Sum sum(String filter, String fiesta, Session live, boolean keys) {
 		double c = 0;
 		long ms = 0;
 		int n = 0;
 		List<Session> all = new ArrayList<>(sessions);
 		if (live != null) all.add(live);
 		for (Session s : all) {
-			if (!matches(s.tag, filter)) continue;
+			if (!matches(s.tag, filter) || !matchesFiesta(s, fiesta)) continue;
 			c += Tracker.net(s.coins, s.breakdown, keys);
 			ms += s.ms;
 			n++;
@@ -397,6 +487,9 @@ public final class History {
 	/** Items put into the sacks by hand. */
 	public static final int HAND = 0xFFFFA040;
 
+	/** {@link Line#click} of the Fiesta line: a click changes the hand mark. */
+	public static final String FIESTA_CLICK = "\u0000fiesta";
+
 	/** One line of the detail pane: text on the left, a value on the right (may be empty). */
 	public record Line(String text, String right, int color, int rightColor, String click) {
 		/** {@code click}: the family a click on this line toggles (hand-put items), null = none. */
@@ -430,6 +523,7 @@ public final class History {
 		Breakdown bd = s.breakdown.view(keys);
 		out.add(Line.of(title, HEAD));
 		out.add(new Line("Yöntem: " + (s.tag != null && !s.tag.isEmpty() ? "§d" + s.tag : "§7etiket yok (Etiket butonu)"), "", TEXT, TEXT));
+		out.add(new Line(fiestaText(s), "", TEXT, TEXT, FIESTA_CLICK));
 		out.add(Line.kv("Kazanç", Format.count(coins), GOOD));
 		out.add(Line.kv("Saatlik", Format.count(Tracker.perHour(coins, s.ms)), TEXT));
 		out.add(Line.of("", TEXT));

@@ -80,6 +80,12 @@ public final class MiningProfitClient implements ClientModInitializer {
 	private boolean updateChecked;
 	/** In SkyBlock by the sidebar title (kept while there is no sidebar, e.g. right after a server change). */
 	private boolean inSkyBlock;
+	/** Mining Fiesta detection (tab list, election, Fiesta drops); see {@link Fiesta}. */
+	public final Fiesta fiesta = new Fiesta();
+	/** Session time at the last Fiesta tick (-1 = take a new sample), and its Fiesta drops so far. */
+	private long fiestaSample = -1;
+	private double fiestaDropsSeen;
+	private volatile boolean electionLoading;
 	/** When the API key was last tested (ms), so island hops don't test it again and again. */
 	private long keyCheckedAt;
 	/** The yellow "runs out soon" line was shown in this game. */
@@ -284,6 +290,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			}
 			// Everything the mod says on joining waits until the player is in SkyBlock (Mito), not a lobby.
 			if (ticks % 20 == 0) skyBlockTick(client);
+			if (ticks % 20 == 10) fiestaTick(client);
 			if (inSkyBlock && client.player != null) {
 				if (!joined) joined = onFirstJoin();
 				// The shopping list's sacks and storage come from the API once per game.
@@ -318,6 +325,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 				.then(ClientCommands.literal("baslat").executes((c) -> {
 					long now = System.currentTimeMillis();
 					tracker.start(now);
+					resetLiveFiesta();
 					config.liveCheck = null;
 					// The previous game's session is still being checked: that check gives the new base.
 					boolean prevCheck = config.sackCheck.previousPending && hasKey();
@@ -393,6 +401,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 					})
 					.then(ClientCommands.argument("ad", com.mojang.brigadier.arguments.StringArgumentType.greedyString()).executes((c) ->
 						say(c, setLiveTag(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "ad"))))))
+				.then(ClientCommands.literal("fiesta").executes((c) -> say(c, fiestaStatus(System.currentTimeMillis()))))
 				.then(ClientCommands.literal("sekme").executes((c) -> {
 					config.sessionTab = !config.sessionTab;
 					save();
@@ -1272,6 +1281,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 		History.Session saved = null;
 		rec.tag = config.history.liveTag;
 		config.history.liveTag = null;
+		liveFiestaTo(rec);
+		resetLiveFiesta();
 		if (rec.coins > 0) {
 			rec.check = config.liveCheck;
 			config.history.sessions.add(rec);
@@ -1302,6 +1313,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		History.Session r = tracker.record(now);
 		r.check = config.liveCheck;
 		r.tag = config.history.liveTag;
+		liveFiestaTo(r);
 		return r;
 	}
 
@@ -1386,6 +1398,101 @@ public final class MiningProfitClient implements ClientModInitializer {
 
 	/** Saves after the tag list changed (added, renamed, deleted) or the filter. */
 	public void menuTagsChanged() {
+		save();
+	}
+
+	// ---------- Mining Fiesta (Mito, 2026-12-06) ----------
+
+	/** The running session's Fiesta time and marks, onto a history entry. */
+	private void liveFiestaTo(History.Session r) {
+		History h = config.history;
+		r.fiestaMs = Math.max(0, h.liveFiestaMs);
+		r.fiestaBy = h.liveFiestaBy;
+		r.fiestaHand = h.liveFiestaHand;
+	}
+
+	private void resetLiveFiesta() {
+		History h = config.history;
+		h.liveFiestaMs = 0;
+		h.liveFiestaBy = null;
+		h.liveFiestaHand = null;
+		fiestaSample = -1;
+		fiestaDropsSeen = 0;
+	}
+
+	/**
+	 * Once a second: reads the tab list's Event widget, the election now and then, and new Fiesta
+	 * drops; the session time counted since the last tick goes to the Fiesta time while it is on.
+	 */
+	private void fiestaTick(Minecraft client) {
+		if (client.player == null) return;
+		long now = System.currentTimeMillis();
+		if (inSkyBlock) {
+			fiesta.tab = Fiesta.fromTab(tabLines(client));
+			if (!electionLoading && now - fiesta.electionAt >= Fiesta.ELECTION_MS) loadElection(now);
+		}
+		double drops = tracker.sessionBreakdown.total(Breakdown.FIESTA);
+		if (drops > fiestaDropsSeen + 0.5) fiesta.dropAt = now;
+		fiestaDropsSeen = drops;
+		long ms = tracker.sessionMs(now);
+		if (fiestaSample < 0 || ms < fiestaSample) fiestaSample = ms;
+		long d = ms - fiestaSample;
+		fiestaSample = ms;
+		String why = fiesta.why(now);
+		if (d > 0 && why != null) {
+			config.history.liveFiestaMs += d;
+			config.history.liveFiestaBy = why;
+		}
+	}
+
+	/** Reads who is mayor (no API key needed) on a background thread. */
+	private void loadElection(long now) {
+		electionLoading = true;
+		fiesta.electionAt = now;
+		Thread t = new Thread(() -> {
+			try {
+				HttpRequest req = HttpRequest.newBuilder(URI.create(Fiesta.URL)).timeout(Duration.ofSeconds(30)).GET().build();
+				HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+				if (res.statusCode() != 200) throw new IllegalStateException("HTTP " + res.statusCode());
+				String who = Fiesta.fromElection(res.body());
+				Minecraft.getInstance().execute(() -> fiesta.election = who);
+				if (config.debugLog) debug.simple("election fiesta=" + who, System.currentTimeMillis());
+			} catch (Exception e) {
+				LOG.warn("Could not read the election: {}", e.toString());
+				// Try again in 2 minutes; keep what we knew.
+				fiesta.electionAt = System.currentTimeMillis() - Fiesta.ELECTION_MS + 120_000;
+			} finally {
+				electionLoading = false;
+			}
+		}, "miningprofit-election");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/** /kazanc fiesta: is it on now, why, and how much of this session was during one. */
+	public String fiestaStatus(long now) {
+		String why = fiesta.why(now);
+		StringBuilder b = new StringBuilder("Mining Fiesta şu an: ");
+		b.append(why != null ? "§6açık§r (" + why + ")" : "§7kapalı§r");
+		if (!inSkyBlock) b.append(" §7(SkyBlock'ta değilsin, tab listesi okunmuyor)§r");
+		if (hasLiveSession(now)) {
+			History.Session r = liveRecord(now);
+			b.append(". Bu session: ").append(Format.time(Math.max(0, r.fiestaMs))).append(" / ").append(Format.time(r.ms)).append(" Fiesta'da");
+			if (r.fiestaHand != null) b.append(" (elle: ").append(r.fiestaHand ? "Evet" : "Hayır").append(")");
+		}
+		return b.append(". Geçmişte: /kazanc gecmis → Fiesta filtresi.").toString();
+	}
+
+	/** Fiesta filter button in /kazanc gecmis. */
+	public void menuNextFiestaFilter() {
+		config.history.nextFiestaFilter();
+		save();
+	}
+
+	/** A click on the Fiesta line: as detected → Evet → Hayır (null rec = the running session). */
+	public void menuToggleFiesta(History.Session rec) {
+		if (rec == null) config.history.liveFiestaHand = History.nextHand(config.history.liveFiestaHand);
+		else rec.fiestaHand = History.nextHand(rec.fiestaHand);
 		save();
 	}
 
