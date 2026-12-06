@@ -44,6 +44,7 @@ public final class SettingsScreen extends Screen {
 	private Button listDelete;
 	private Button gem;
 	private Button shaft;
+	private Button fiesta;
 	private EditBox keyBox;
 
 	private int colW;
@@ -101,8 +102,11 @@ public final class SettingsScreen extends Screen {
 			"Sack sayılarını Hypixel API ile karşılaştırır (/kazanc kontrol). API anahtarı gerekir.", (b) -> run("kontrol"));
 		warnings = add(0, 4, Component.literal("Uyarılar"),
 			"Bu session'daki uyarıları sohbete yazar (/kazanc uyari).", (b) -> runInChat("uyari"));
-		add(0, 5, Component.literal("Özeti sohbete yaz"),
+		add(colX[0], top + 5 * ROW, half, Component.literal("Özet"),
 			"Session ve Toplam özetini sohbete yazar (/kazanc ozet).", (b) -> runInChat("ozet"));
+		fiesta = add(colX[0] + half + 4, top + 5 * ROW, colW - half - 4, Component.empty(),
+			"Mining Fiesta şu an açık mı (tab listesi, Cole'un perk'i ya da Fiesta dropı) ve bu session'ın ne kadarı Fiesta'da geçti; sohbete yazar (/kazanc fiesta). Geçmişte Fiesta filtresi var.",
+			(b) -> runInChat("fiesta"));
 
 		// Box and counting.
 		size = add(1, 0, Component.empty(), "Büyük: kazanç başlıklara ayrılmış. Küçük: kazanç, saatlik, süre (/kazanc buyuk, /kazanc kucuk).",
@@ -239,6 +243,7 @@ public final class SettingsScreen extends Screen {
 		listDelete.active = mod.shoppingList != null;
 		gem.setMessage(onOff("Gem rehberi", mod.config.gemGuide));
 		shaft.setMessage(onOff("Mineshaft bildirimi", mod.config.mineshaftNotify));
+		fiesta.setMessage(Component.literal("Fiesta: " + (mod.fiesta.active(now) ? "§6Açık" : "§7Kapalı")));
 	}
 
 	@Override
