@@ -59,6 +59,9 @@ public final class HistoryScreen extends Screen {
 	public HistoryScreen(MiningProfitClient mod) {
 		super(Component.literal("Kazanç geçmişi"));
 		this.mod = mod;
+		// Tag reminder (Mito, 2026-12-19): open on the newest session saved without a tag.
+		History.Session ask = mod.history().newestNeedsTag();
+		if (ask != null) chosen = ask.start;
 	}
 
 	/** Opens with the "delete all" question first (/kazanc sifirla). */
@@ -212,6 +215,7 @@ public final class HistoryScreen extends Screen {
 		checkButton.active = mod.canCheck(live ? null : sel);
 		deleteButton.active = !live && sel != null;
 		tagButton.active = sel != null;
+		tagButton.setMessage(Component.literal(!live && History.needsTag(sel) ? "§eEtiket koy!" : "Etiket"));
 		filterButton.setMessage(filterText());
 		fiestaButton.setMessage(fiestaText());
 
@@ -264,7 +268,9 @@ public final class HistoryScreen extends Screen {
 				g.text(font, mark, tagX, y + 2, FIESTA, true);
 				tagX += font.width(mark + "  ");
 			}
-			if (filter == null && r.tag != null && !r.tag.isEmpty()) {
+			if (History.needsTag(s) && tagX + font.width("etiket yok!") <= valueX - 6) {
+				g.text(font, "etiket yok!", tagX, y + 2, History.WARN, true);
+			} else if (filter == null && r.tag != null && !r.tag.isEmpty()) {
 				g.text(font, fit(r.tag, valueX - 6 - tagX), tagX, y + 2, TagScreen.TAG, true);
 			}
 			String info = Format.time(r.ms) + " · " + Format.coins(Tracker.perHour(coins, r.ms)) + "/sa";

@@ -68,6 +68,25 @@ public final class History {
 		public String fiestaBy;
 		/** Marked by hand in /kazanc gecmis: TRUE Fiesta, FALSE not; null = as detected. */
 		public Boolean fiestaHand;
+		/**
+		 * Saved without a tag and still to be reminded (Mito, 2026-12-19); off once a tag (or
+		 * "Etiketsiz") is picked for it. Sessions saved before this stay false: no reminder.
+		 */
+		public boolean tagAsk;
+	}
+
+	// ---------- tag reminder (Mito, 2026-12-19) ----------
+
+	/** The session was saved untagged and no tag (nor "Etiketsiz") has been picked for it yet. */
+	public static boolean needsTag(Session s) {
+		return s != null && s.tagAsk && (s.tag == null || s.tag.isEmpty());
+	}
+
+	/** The newest saved session still waiting for a tag; null = none. */
+	public Session newestNeedsTag() {
+		Session best = null;
+		for (Session s : sessions) if (needsTag(s) && (best == null || s.start > best.start)) best = s;
+		return best;
 	}
 
 	// ---------- Mining Fiesta ----------
@@ -478,6 +497,8 @@ public final class History {
 
 	// ---------- what the menu shows ----------
 	public static final int HEAD = 0xFFFFD24A;
+	/** Tag reminder (bright yellow). */
+	public static final int WARN = 0xFFFFFF55;
 	public static final int TEXT = 0xFFFFFFFF;
 	public static final int MUTED = 0xFFAAAAAA;
 	public static final int GOOD = 0xFF6BE36B;
@@ -521,6 +542,7 @@ public final class History {
 		List<Line> out = new ArrayList<>();
 		double coins = Tracker.net(s.coins, s.breakdown, keys);
 		Breakdown bd = s.breakdown.view(keys);
+		if (needsTag(s)) out.add(Line.of("⚠ Bu session'a etiket koymadın. Aşağıdan \"Etiket koy!\"a bas.", WARN));
 		out.add(Line.of(title, HEAD));
 		out.add(new Line("Yöntem: " + (s.tag != null && !s.tag.isEmpty() ? "§d" + s.tag : "§7etiket yok (Etiket butonu)"), "", TEXT, TEXT));
 		out.add(new Line(fiestaText(s), "", TEXT, TEXT, FIESTA_CLICK));

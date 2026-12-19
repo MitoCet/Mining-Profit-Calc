@@ -353,7 +353,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 					long now = System.currentTimeMillis();
 					long ms = tracker.sessionMs(now);
 					double coins = Tracker.net(tracker.sessionCoins, tracker.sessionBreakdown, config.keyCost);
-					boolean saved = endSession(now) != null;
+					History.Session savedRec = endSession(now);
+					boolean saved = savedRec != null;
 					// /kazanc kontrol after this still compares the session that just ended.
 					config.sackCheck.endedCoins = coins;
 					config.sackCheck.previousPending = false;
@@ -363,6 +364,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 						+ Format.coins(Tracker.perHour(coins, ms)) + "/sa). "
 						+ (saved ? "Geçmişe kaydedildi (/kazanc gecmis)." : "Kazanç olmadığı için kaydedilmedi.")
 						+ " Yeni session için /kazanc baslat.");
+					if (History.needsTag(savedRec)) c.getSource().sendFeedback(tagReminder());
 					if (hasKey() && config.sackCheck.hasBase()) {
 						check(c.getSource(), false);
 						// Hypixel often saves the last items minutes later: look again on its own.
@@ -1285,6 +1287,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 		resetLiveFiesta();
 		if (rec.coins > 0) {
 			rec.check = config.liveCheck;
+			// Untagged: remind in chat and in /kazanc gecmis until a tag is picked (Mito, 2026-12-19).
+			rec.tagAsk = rec.tag == null || rec.tag.isEmpty();
 			config.history.sessions.add(rec);
 			saved = rec;
 		} else {
@@ -1392,7 +1396,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 	/** Tag of a session in the menu: null rec = the running one; null tag = none. */
 	public void menuSetTag(History.Session rec, String tag) {
 		if (rec == null) config.history.liveTag = tag;
-		else rec.tag = tag;
+		else {
+			rec.tag = tag;
+			// Picked by hand (a tag or "Etiketsiz"): no more reminder for it.
+			rec.tagAsk = false;
+		}
 		save();
 	}
 
@@ -1586,6 +1594,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 		say(src, (p.crashed ? "Oyun düzgün kapanmamış; yarım kalan session bitirildi: " : "Oyun kapanırken session bitti: ")
 			+ Format.coins(p.coins) + " (" + Format.time(p.ms) + ", " + Format.coins(Tracker.perHour(p.coins, p.ms))
 			+ "/sa). Toplam'a eklenmişti. Yeni session için /kazanc baslat.");
+		History.Session ask = config.history.newestNeedsTag();
+		if (ask != null && ask.end == p.endedAt) src.sendFeedback(tagReminder());
 		save();
 		// Counting starts only with /kazanc baslat (Mito); the ended session is checked now.
 		if (hasKey() && config.sackCheck.previousPending) {
@@ -1876,6 +1886,12 @@ public final class MiningProfitClient implements ClientModInitializer {
 			.append(button("§a§l[Evet]", "/kazanc update evet", "v" + version + " indirilir, oyunu kapatıp açınca yüklenir"))
 			.append(Component.literal(" "))
 			.append(button("§c§l[Hayır]", "/kazanc update hayir", "İndirilmez"));
+	}
+
+	/** Chat line after an untagged session is saved (Mito, 2026-12-19): click opens /kazanc gecmis on it. */
+	private static Component tagReminder() {
+		return Component.literal("§6[Kazanç] §eBu session'a etiket koymadın. ")
+			.append(button("§b[Etiket koymak için tıkla]", "/kazanc gecmis", "Geçmiş açılır, bu session seçili gelir; Etiket koy!'a bas"));
 	}
 
 	private static Component button(String text, String command, String hover) {

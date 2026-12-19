@@ -230,4 +230,36 @@ class HistoryTest {
 		History empty = g.fromJson("{\"sessions\":[],\"tags\":[]}", History.class);
 		assertEquals(0, empty.tags.size());
 	}
+
+	/** Tag reminder (Mito, 2026-12-19): only sessions saved untagged with it, until a tag or "Etiketsiz" is picked. */
+	@Test
+	void tagReminder() {
+		History h = new History();
+		History.Session a = new History.Session();
+		a.start = 1;
+		a.tagAsk = true;
+		History.Session b = new History.Session();
+		b.start = 2;
+		b.tagAsk = true;
+		History.Session old = new History.Session();
+		old.start = 3;
+		h.sessions.add(a);
+		h.sessions.add(b);
+		h.sessions.add(old);
+		assertTrue(History.needsTag(a));
+		assertTrue(!History.needsTag(old));
+		assertTrue(!History.needsTag(null));
+		assertEquals(b, h.newestNeedsTag());
+		b.tag = "Coal mining";
+		assertTrue(!History.needsTag(b));
+		assertEquals(a, h.newestNeedsTag());
+		a.tagAsk = false;
+		assertEquals(null, h.newestNeedsTag());
+		assertTrue(History.lines(b, "x", false).get(0).text().equals("x"));
+		b.tag = null;
+		b.tagAsk = true;
+		assertTrue(History.lines(b, "x", false).get(0).text().startsWith("⚠"));
+		History fromOld = new com.google.gson.Gson().fromJson("{\"sessions\":[{\"start\":5,\"coins\":10}]}", History.class);
+		assertEquals(null, fromOld.newestNeedsTag());
+	}
 }
