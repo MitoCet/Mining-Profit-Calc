@@ -58,8 +58,14 @@ public final class MiningProfitClient implements ClientModInitializer {
 	private Path pricesFile;
 	private DebugLog debug;
 	private volatile String pricesJson;
-	/** The site asking for the API key ("Moddan al"). */
+	/** The site asking to be paired ("Modla eşleştir"). */
 	private final KeyShare keyShare = new KeyShare();
+	/** The key Hypixel last refused (expired or wrong), null = none in this game. */
+	private volatile String badKey;
+	/** When a paired site page last looked in (KeyShare); 0 = not in this game. */
+	private volatile long siteSeenAt;
+	/** How long a paired site gets to bring a working key before the player is told. */
+	private static final long SITE_KEY_WAIT_MS = 25_000;
 	private String lastInventoryLogged;
 	private final java.util.Set<net.minecraft.client.gui.screens.Screen> openMenus =
 		java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
@@ -179,7 +185,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		gemHud = new GemHud(this);
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("miningprofit", "list"), listHud::render);
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("miningprofit", "mineshaft"), this::renderShaftBanner);
-		// The site's "Moda gönder" buttons send the mineshaft settings and the API key here (127.0.0.1 only).
+		// The site's "Moda gönder" button sends the mineshaft settings here, its API key sync (KeyShare) too (127.0.0.1 only).
 		new MineshaftServer(Map.of(
 			"/mineshaft", (text) -> {
 				try {
@@ -190,17 +196,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 					return e.getMessage();
 				}
 			},
-			"/key", (text) -> {
-				try {
-					KeyShare.Key k = KeyShare.parse(text, System.currentTimeMillis());
-					Minecraft.getInstance().execute(() -> keyFromSite(k));
-					return "ok";
-				} catch (IllegalArgumentException e) {
-					return e.getMessage();
-				}
-			},
-			"/key/ask", this::siteAsksKey,
-			"/key/take", (code) -> keyShare.take(code, System.currentTimeMillis())
+			"/key/pair", (text) -> keyRoute(text, (m, now) -> sitePairs(m.code(), now)),
+			"/key/paired", (text) -> keyRoute(text, (m, now) -> keyShare.result(m.code(), now)),
+			"/key/unpair", (text) -> keyRoute(text, (m, now) -> siteUnpairs(m.code())),
+			"/key/sync", (text) -> keyRoute(text, this::siteSyncs),
+			"/key/put", (text) -> keyRoute(text, this::siteSendsKey)
 		)).start();
 		ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
 			// Any menu but chat: what comes into the inventory meanwhile is not mined (ores).
@@ -508,14 +508,16 @@ public final class MiningProfitClient implements ClientModInitializer {
 						if (key.equalsIgnoreCase("sil")) {
 							config.apiKey = null;
 							config.apiKeySetAt = 0;
+							config.apiKeyRemovedAt = System.currentTimeMillis();
 							save();
-							return say(c, "API anahtarı silindi.");
+							return say(c, "API anahtarı silindi." + (config.sitePairs == null || config.sitePairs.isEmpty() ? "" : " Sitedeki duruyor; yeni bir anahtar girilince yine eşitlenir."));
 						}
-						// The [Ver] / [Verme] buttons of the site's question (see askKeyForSite).
+						// The [Ver] / [Verme] buttons of the site's question (see askPair).
 						java.util.regex.Matcher site = SITE_ANSWER.matcher(key);
 						if (site.matches()) return say(c, answerSite(site.group(1).equals("ver"), Integer.parseInt(site.group(2))));
 						if (!key.equals(config.apiKey)) config.apiKeySetAt = System.currentTimeMillis();
 						config.apiKey = key;
+						config.apiKeyRemovedAt = 0;
 						save();
 						say(c, "API anahtarı kaydedildi, deneniyor...");
 						tryKey(c.getSource());
@@ -1072,42 +1074,133 @@ public final class MiningProfitClient implements ClientModInitializer {
 
 	private static final java.util.regex.Pattern SITE_ANSWER = java.util.regex.Pattern.compile("(ver|verme)-(\\d{1,9})");
 
-	/** "Moda gönder" on the site: save the key as /kazanc api does. */
-	private void keyFromSite(KeyShare.Key k) {
-		boolean same = k.key().equals(config.apiKey);
-		config.apiKey = k.key();
-		config.apiKeySetAt = k.setAt();
-		save();
-		FabricClientCommandSource src = joinSource();
-		if (src == null) return; // main menu: tested on entering SkyBlock
-		say(src, same ? "Siteden gelen API anahtarı zaten kayıtlıydı, deneniyor..." : "API anahtarı siteden geldi ve kaydedildi, deneniyor...");
-		tryKey(src);
+	/** Listener thread: reads the page's message; a bad one is answered with its error. */
+	private static String keyRoute(String text, java.util.function.BiFunction<KeyShare.Message, Long, String> then) {
+		try {
+			return then.apply(KeyShare.read(text), System.currentTimeMillis());
+		} catch (IllegalArgumentException e) {
+			return e.getMessage();
+		}
 	}
 
-	/** "Moddan al" on the site (listener thread): nothing is given yet, the player is asked in chat. */
-	private String siteAsksKey(String code) {
+	private boolean paired(String code) {
+		java.util.List<String> pairs = config.sitePairs;
+		return pairs != null && pairs.contains(KeyShare.hash(code));
+	}
+
+	private KeyShare.Side keySide(long now) {
+		return KeyShare.side(config.apiKey, config.apiKeySetAt, badKey, config.apiKeyRemovedAt, now);
+	}
+
+	/** "Modla eşleştir" on the site (listener thread): the player is asked in chat, once per browser. */
+	private String sitePairs(String code, long now) {
 		Minecraft mc = Minecraft.getInstance();
-		if (!hasKey()) return "anahtar yok";
 		if (mc.player == null) return "oyunda degil";
-		int question = keyShare.ask(code, System.currentTimeMillis());
+		int question = keyShare.ask(code, now);
 		if (question == 0) return "mesgul";
-		mc.execute(() -> chat(askKeyForSite(question)));
+		mc.execute(() -> chat(askPair(question)));
 		return "ok";
 	}
 
-	private static Component askKeyForSite(int question) {
-		return Component.literal("§6[Kazanç] §eSite API anahtarını istiyor. Verilsin mi? ")
-			.append(button("§a§l[Ver]", "/kazanc api ver-" + question, "Anahtar sadece siteye, bir kez verilir"))
+	private static Component askPair(int question) {
+		return Component.literal("§6[Kazanç] §eSite modla eşleşmek istiyor; API anahtarı ikisi arasında kendiliğinden paylaşılacak. İzin ver? ")
+			.append(button("§a§l[Ver]", "/kazanc api ver-" + question, "Bir kez sorulur; sonra anahtar iki yönde kendiliğinden eşitlenir"))
 			.append(Component.literal(" "))
-			.append(button("§c§l[Verme]", "/kazanc api verme-" + question, "Anahtar verilmez"))
-			.append(Component.literal(" §7(T'ye bas, tıkla; 1 dk geçerli. Sitede 'Moddan al'a sen basmadıysan Verme de.)"));
+			.append(button("§c§l[Verme]", "/kazanc api verme-" + question, "Eşleşmez, anahtar verilmez"))
+			.append(Component.literal(" §7(T'ye bas, tıkla; 1 dk geçerli. Sitede 'Modla eşleştir'e sen basmadıysan Verme de.)"));
 	}
 
-	private String answerSite(boolean give, int question) {
-		if (give && !hasKey()) return "Kayıtlı API anahtarı yok.";
-		KeyShare.Key k = give ? new KeyShare.Key(config.apiKey.trim(), config.apiKeySetAt) : null;
-		if (!keyShare.answer(question, k, System.currentTimeMillis())) return "Bu sorunun süresi geçti. Sitede yeniden 'Moddan al'a bas.";
-		return give ? "API anahtarı siteye verildi." : "Tamam, anahtar verilmedi.";
+	private String answerSite(boolean yes, int question) {
+		String code = keyShare.answer(question, yes, System.currentTimeMillis());
+		if (code == null) return "Bu sorunun süresi geçti. Sitede yeniden 'Modla eşleştir'e bas.";
+		if (!yes) return "Tamam, eşleşmedi, anahtar verilmedi.";
+		// A new list each time: the listener thread reads it.
+		java.util.List<String> pairs = new java.util.ArrayList<>(config.sitePairs == null ? java.util.List.of() : config.sitePairs);
+		pairs.add(KeyShare.hash(code));
+		while (pairs.size() > 5) pairs.remove(0); // old browsers
+		config.sitePairs = pairs;
+		save();
+		return "Site modla eşleşti. API anahtarı artık kendiliğinden eşitlenir (site açıkken).";
+	}
+
+	private String siteUnpairs(String code) {
+		Minecraft.getInstance().execute(() -> {
+			if (!paired(code)) return;
+			java.util.List<String> pairs = new java.util.ArrayList<>(config.sitePairs);
+			pairs.remove(KeyShare.hash(code));
+			config.sitePairs = pairs;
+			save();
+		});
+		return "ok";
+	}
+
+	/** An open, paired page says how its key stands (listener thread); the answer says who hands over. */
+	private String siteSyncs(KeyShare.Message m, long now) {
+		if (!paired(m.code())) return "eslesme yok";
+		KeyShare.Side site = KeyShare.side(m.rest(), now);
+		siteSeenAt = now;
+		String key = config.apiKey;
+		long setAt = config.apiKeySetAt;
+		switch (KeyShare.sync(site, KeyShare.side(key, setAt, badKey, config.apiKeyRemovedAt, now))) {
+			case TAKE:
+				return "ok gonder";
+			case GIVE:
+				Minecraft.getInstance().execute(() -> chat(Component.literal("§6[Kazanç] §rAPI anahtarı siteye de gönderildi.")));
+				return "ok anahtar\n" + key.trim() + "\n" + setAt;
+			case MOD_REFUSED:
+				return "ok reddedildi";
+			case SITE_REFUSED:
+				badKey = key.trim();
+				return "ok ayni";
+			default:
+				return "ok ayni";
+		}
+	}
+
+	/** The page's key, after "ok gonder" (listener thread). Saved as /kazanc api does. */
+	private String siteSendsKey(KeyShare.Message m, long now) {
+		if (!paired(m.code())) return "eslesme yok";
+		KeyShare.Key k = KeyShare.key(m.rest(), now);
+		Minecraft.getInstance().execute(() -> {
+			// Typed in the game meanwhile: the newer one stays.
+			KeyShare.Side site = new KeyShare.Side(KeyShare.hash(k.key()), k.setAt(), false, false);
+			if (KeyShare.sync(site, keySide(now)) != KeyShare.Sync.TAKE) return;
+			config.apiKey = k.key();
+			config.apiKeySetAt = k.setAt();
+			config.apiKeyRemovedAt = 0;
+			save();
+			FabricClientCommandSource src = joinSource();
+			if (src == null) return; // main menu: tested on entering SkyBlock
+			say(src, "API anahtarı siteden kendiliğinden geldi, deneniyor...");
+			tryKey(src);
+		});
+		return "ok";
+	}
+
+	/**
+	 * Hypixel refused the saved key on entering SkyBlock. Paired: an open site page first gets the time to
+	 * bring its own; only if that doesn't help either the player is told (Mito, 2026-12-23).
+	 */
+	private void keyRefused() {
+		String renew = "developer.hypixel.net → Regenerate, sonra /kazanc api <yeni anahtar> §b[tıkla]";
+		if (config.sitePairs == null || config.sitePairs.isEmpty()) {
+			chat(clickable("§cHypixel API anahtarın çalışmıyor (süresi bitmiş ya da geçersiz). §rSack kontrolü yapılamaz. " + renew, "/kazanc api "));
+			return;
+		}
+		long since = System.currentTimeMillis();
+		java.util.concurrent.CompletableFuture.delayedExecutor(SITE_KEY_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() ->
+			Minecraft.getInstance().execute(() -> {
+				if (!hasKey() || !config.apiKey.trim().equals(badKey)) return; // a new key came
+				chat(clickable(siteSeenAt >= since
+					? "§cHypixel API anahtarı çalışmıyor, sitede de çalışan anahtar yok. §rYenisini siteye ya da oyuna yaz, öbürüne kendiliğinden geçer: " + renew
+					: "§cHypixel API anahtarın çalışmıyor, site de açık değil. §rSitede yeni anahtar varsa siteyi aç, kendiliğinden gelir; yoksa " + renew, "/kazanc api "));
+			}));
+	}
+
+	/** Remembers what Hypixel said about a key, for the site ({@link KeyShare#sync}). */
+	private void noteKey(String key, KeyCheck.Result r) {
+		if (r == KeyCheck.Result.INVALID) badKey = key;
+		else if (r == KeyCheck.Result.OK && key.equals(badKey)) badKey = null;
 	}
 
 	private static String mask(String key) {
@@ -1748,6 +1841,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 				HttpRequest req = HttpRequest.newBuilder(URI.create(SackCheck.URL + uuid))
 					.header("API-Key", key).timeout(Duration.ofSeconds(30)).GET().build();
 				HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+				noteKey(key, KeyCheck.result(res.statusCode(), res.body()));
 				counts = SackCheck.parseSacks(res.body(), uuid);
 				error = null;
 			} catch (IllegalStateException e) {
@@ -1916,6 +2010,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 					.header("API-Key", key).timeout(Duration.ofSeconds(30)).GET().build();
 				HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
 				r = KeyCheck.result(res.statusCode(), res.body());
+				noteKey(key, r);
 				if (r == KeyCheck.Result.UNKNOWN) LOG.warn("API key check: HTTP {}", res.statusCode());
 			} catch (Exception e) {
 				LOG.warn("API key check failed: {}", e.toString());
@@ -1926,8 +2021,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			mc.execute(() -> {
 				if (!key.equals(config.apiKey == null ? null : config.apiKey.trim())) return; // changed meanwhile
 				if (result == KeyCheck.Result.INVALID) {
-					chat(clickable("§cHypixel API anahtarın çalışmıyor (süresi bitmiş ya da geçersiz). §rSack kontrolü yapılamaz. "
-						+ "developer.hypixel.net → Regenerate, sonra /kazanc api <yeni anahtar> §b[tıkla]", "/kazanc api "));
+					keyRefused();
 				} else if (result == KeyCheck.Result.OK) {
 					long h = KeyCheck.hoursLeftToWarn(savedAt, System.currentTimeMillis());
 					if (h > 0 && !keySoonShown) {

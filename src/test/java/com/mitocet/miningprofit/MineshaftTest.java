@@ -74,8 +74,8 @@ class MineshaftTest {
 		KeyShare share = new KeyShare();
 		new MineshaftServer(Map.of(
 			"/mineshaft", (t) -> { got.set(t); return "ok 1"; },
-			"/key/ask", (t) -> share.ask(t, 1000) > 0 ? "ok" : "mesgul",
-			"/key/take", (t) -> share.take(t, 1000))).start();
+			"/key/pair", (t) -> share.ask(t, 1000) > 0 ? "ok" : "mesgul",
+			"/key/paired", (t) -> share.result(t, 1000))).start();
 		Thread.sleep(200);
 		String body = Mineshaft.HEADER + "\nTUNG_1=2";
 		String ok = send("https://mitocet.github.io", body);
@@ -85,17 +85,14 @@ class MineshaftTest {
 		assertTrue(send("https://evil.example", "x").startsWith("HTTP/1.1 403"));
 		assertTrue(sendRaw("OPTIONS /mineshaft HTTP/1.1\r\nOrigin: https://mitocet.github.io\r\n\r\n").contains("Access-Control-Allow-Private-Network: true"));
 
-		// The API key: only the site itself, not even local pages, and only after the player's yes.
+		// The API key paths: only the site itself, not even local pages.
 		String code = "0123456789abcdef0123456789abcdef";
-		assertTrue(post("/key/ask", "http://localhost:8000", code).startsWith("HTTP/1.1 403"));
-		assertTrue(post("/key/ask", "https://evil.example", code).startsWith("HTTP/1.1 403"));
-		assertTrue(post("/key/ask", "https://mitocet.github.io", code).startsWith("HTTP/1.1 200"));
-		assertTrue(post("/key/take", "https://mitocet.github.io", code).endsWith("ok bekle"));
-		assertTrue(share.answer(1, new KeyShare.Key("test-key-1234", 5), 1000));
-		assertTrue(post("/key/take", "http://localhost:8000", code).startsWith("HTTP/1.1 403"));
-		String key = post("/key/take", "https://mitocet.github.io", code);
-		assertTrue(key.endsWith("ok anahtar\ntest-key-1234\n5"), key);
-		assertTrue(key.contains("Cache-Control: no-store"), key);
+		assertTrue(post("/key/pair", "http://localhost:8000", code).startsWith("HTTP/1.1 403"));
+		assertTrue(post("/key/pair", "https://evil.example", code).startsWith("HTTP/1.1 403"));
+		assertTrue(post("/key/pair", "https://mitocet.github.io", code).startsWith("HTTP/1.1 200"));
+		String wait = post("/key/paired", "https://mitocet.github.io", code);
+		assertTrue(wait.endsWith("ok bekle"), wait);
+		assertTrue(wait.contains("Cache-Control: no-store"), wait);
 	}
 
 	// HttpURLConnection can't set Origin (restricted header), so a plain socket like a browser.

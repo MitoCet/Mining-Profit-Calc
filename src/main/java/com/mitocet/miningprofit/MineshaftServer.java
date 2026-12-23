@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.function.Function;
 
 /**
- * The site's "Moda gönder" buttons (Mito, 2026-12-04: new values into the mod at once): a tiny HTTP
+ * The site's "Moda gönder" button (Mito, 2026-12-04: new values into the mod at once) and API key sync: a tiny HTTP
  * listener on 127.0.0.1 only (not reachable from other computers). It answers only pages of the site
  * (and local test pages, but not for the API key), takes one small text body and hands it to the game.
  * Nothing else.

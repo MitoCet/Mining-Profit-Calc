@@ -47,6 +47,10 @@ public final class Config {
 	public String apiKey;
 	/** When the API key was saved (ms; 0 = unknown, saved before this was kept). A Development Key lasts 3 days. */
 	public long apiKeySetAt;
+	/** When the key was deleted by hand (/kazanc api sil), 0 = not: the site then brings back only a newer one. */
+	public long apiKeyRemovedAt;
+	/** Browsers paired with "Modla eşleştir" on the site: hashes of their codes (KeyShare), newest last. */
+	public java.util.List<String> sitePairs;
 	/** Sack check against the Hypixel API: base counts and what was read since. */
 	public SackCheck sackCheck;
 	/**
