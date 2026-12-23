@@ -24,7 +24,7 @@ public final class Breakdown {
 	/** Classic ores (Coal, Iron, Gold, Diamond, Lapis, Redstone, Emerald, Quartz, Obsidian). */
 	public static final String ORE = "Ore";
 	/**
-	 * Loot of corpses that need a key, saved before the corpse type was kept (until v1.0.59): it
+	 * Loot of corpses that need a key, saved before the corpse type was kept (until v1.0.60): it
 	 * cannot be told apart, so it counts only while all paid corpses count (/kazanc corpse), and
 	 * then shows under Corpse Loot.
 	 */
@@ -73,7 +73,7 @@ public final class Breakdown {
 	/** The same keys per corpse type (part of keys and keyCoins; what is missing here was saved before types were kept). */
 	public Map<String, Row> paidKeys = new HashMap<>();
 
-	/** Corpses looted per type (LAPIS, TUNGSTEN…), kept since the type is (after v1.0.59). */
+	/** Corpses looted per type (LAPIS, TUNGSTEN…), kept since the type is (after v1.0.60). */
 	public Map<String, Double> corpses = new HashMap<>();
 
 	public void clear() {

@@ -39,7 +39,7 @@ public final class Config {
 	public boolean debugLog;
 	/**
 	 * Paid corpse types whose loot counts (/kazanc corpse), of Breakdown.PAID. null = saved before
-	 * this was its own setting (until v1.0.59), when keyCost turned all of them on.
+	 * this was its own setting (until v1.0.60), when keyCost turned all of them on.
 	 */
 	public Set<String> paidCorpses;
 	/** Take the corpse keys used off the earnings (/kazanc anahtar). Only the keys of the types in paidCorpses. */
