@@ -483,7 +483,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 					for (String w : tracker.warnings) say(c, "⚠ " + w);
 					return Command.SINGLE_SUCCESS;
 				}))
-				.then(ClientCommands.literal("corpse").executes((c) -> say(c, togglePaidCorpses())))
+				.then(ClientCommands.literal("corpse")
+					.executes((c) -> say(c, paidCorpsesText()))
+					.then(ClientCommands.argument("tur", com.mojang.brigadier.arguments.StringArgumentType.word()).executes((c) ->
+						say(c, corpseCommand(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "tur").toLowerCase(java.util.Locale.ROOT))))))
 				.then(ClientCommands.literal("anahtar").executes((c) -> {
 					return say(c, toggleKeyCost());
 				}))
@@ -743,7 +746,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			+ (tracker.running() ? (tracker.idle(now) ? " · boşta" : "") : " · durdu"));
 		say(c, "Toplam: " + Format.coins(t) + " (" + Format.time(tms) + ", "
 			+ Format.coins(Tracker.perHour(t, tms)) + "/sa)"
-			+ (config.corpses() == Breakdown.Corpses.ALL_LESS_KEYS ? " · anahtarlar düşüldü" : ""));
+			+ (config.keyCost && !config.paidCorpses().isEmpty() ? " · anahtarlar düşüldü" : ""));
 		return say(c, "§7Tüm komutlar: /kazanc help");
 	}
 
@@ -1539,27 +1542,52 @@ public final class MiningProfitClient implements ClientModInitializer {
 			: "[Sacks] mesajları sohbette görünüyor.";
 	}
 
-	/** Flips counting the loot of paid corpses (/kazanc corpse and its button in the menus). */
-	private String togglePaidCorpses() {
-		config.paidCorpses = !config.paidCorpses();
+	/** Flips counting the loot of a paid corpse type (/kazanc corpse <tür> and its button in the menus). */
+	private String togglePaidCorpse(String type) {
+		config.togglePaidCorpse(type);
 		save();
-		if (!config.paidCorpses) return "Paralı corpse loot'u (Tungsten/Umber/Vanguard) sayılmıyor, anahtarları da düşülmüyor. Lapis corpse'ları sayılıyor. Açmak için /kazanc corpse.";
-		return "Paralı corpse loot'u (Tungsten/Umber/Vanguard) sayılıyor, anahtar fiyatı " + (config.keyCost ? "düşülüyor" : "düşülmüyor") + " (/kazanc anahtar). Kapatmak için /kazanc corpse.";
+		return paidCorpsesText();
+	}
+
+	private String corpseCommand(String sub) {
+		return switch (sub) {
+			case "tungsten", "umber", "vanguard" -> togglePaidCorpse(sub.toUpperCase(java.util.Locale.ROOT));
+			case "hepsi" -> setPaidCorpses(java.util.Set.copyOf(Breakdown.PAID));
+			case "yok" -> setPaidCorpses(java.util.Set.of());
+			default -> "Bilinmeyen: " + sub + ". Kullanım: /kazanc corpse tungsten, umber, vanguard, hepsi ya da yok.";
+		};
+	}
+
+	/** Counts the loot of all paid corpses, or of none (/kazanc corpse hepsi|yok). */
+	private String setPaidCorpses(java.util.Set<String> types) {
+		config.paidCorpses = new java.util.HashSet<>(types);
+		save();
+		return paidCorpsesText();
+	}
+
+	private String paidCorpsesText() {
+		StringBuilder on = new StringBuilder();
+		for (String type : Breakdown.PAID) {
+			if (config.paidCorpses().contains(type)) on.append(on.isEmpty() ? "" : ", ").append(Breakdown.title(type));
+		}
+		if (on.isEmpty()) return "Paralı corpse loot'u sayılmıyor, sadece Lapis. Değiştirmek için /kazanc corpse tungsten, umber, vanguard ya da hepsi.";
+		return "Loot'u sayılan paralı corpse'lar: " + on + " (Lapis hep sayılır). Anahtarları " + (config.keyCost ? "düşülüyor" : "düşülmüyor")
+			+ " (/kazanc anahtar). Değiştirmek için /kazanc corpse tungsten, umber, vanguard, hepsi ya da yok.";
 	}
 
 	/** Flips taking the keys off (/kazanc anahtar and its button in the menus). Without paid corpse loot there is nothing to take off. */
 	private String toggleKeyCost() {
-		if (!config.paidCorpses()) return "Paralı corpse loot'u sayılmadığı için anahtar da düşülmüyor. Önce /kazanc corpse ile loot'u aç.";
-		config.paidCorpses = true; // keep it on when it still followed the old single setting
+		if (config.paidCorpses().isEmpty()) return "Paralı corpse loot'u sayılmadığı için anahtar da düşülmüyor. Önce /kazanc corpse vanguard (ya da tungsten, umber, hepsi) ile loot'u aç.";
+		config.paidCorpses = new java.util.HashSet<>(config.paidCorpses()); // keep them on when they still followed the old single setting
 		config.keyCost = !config.keyCost;
 		save();
 		return config.keyCost
-			? "Anahtar fiyatı kazançtan düşülüyor (büyük kutuda Corpse Loot altında). Kapatmak için /kazanc anahtar."
+			? "Sayılan paralı corpse'ların anahtarı kazançtan düşülüyor (büyük kutuda Corpse Loot altında). Kapatmak için /kazanc anahtar."
 			: "Anahtar fiyatı düşülmüyor, paralı corpse loot'u sayılmaya devam ediyor. Loot'u da saymamak için /kazanc corpse.";
 	}
 
-	public void menuTogglePaidCorpses() {
-		String msg = togglePaidCorpses();
+	public void menuTogglePaidCorpse(String type) {
+		String msg = togglePaidCorpse(type);
 		FabricClientCommandSource src = menuSource();
 		if (src != null) say(src, msg);
 	}

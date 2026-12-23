@@ -5,6 +5,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,12 +43,15 @@ class ConfigTest {
 		Files.writeString(file, "{}");
 		Config c = Config.load(file);
 		assertEquals(Breakdown.Corpses.LAPIS, c.corpses());
-		c.paidCorpses = true;
-		assertEquals(Breakdown.Corpses.ALL, c.corpses());
-		// Paid corpses off leaves out their keys too, whatever the key setting says.
-		c.keyCost = true;
-		c.paidCorpses = false;
+		c.togglePaidCorpse("UMBER");
+		c.togglePaidCorpse("VANGUARD");
+		c.togglePaidCorpse("UMBER");
 		c.save(file);
-		assertEquals(Breakdown.Corpses.LAPIS, Config.load(file).corpses());
+		assertEquals(new Breakdown.Corpses(Set.of("VANGUARD"), false), Config.load(file).corpses());
+		// All turned off by hand stays off, whatever the key setting says.
+		c.togglePaidCorpse("VANGUARD");
+		c.keyCost = true;
+		c.save(file);
+		assertEquals(Set.of(), Config.load(file).corpses().paid());
 	}
 }

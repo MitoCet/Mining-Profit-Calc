@@ -514,6 +514,46 @@ class TrackerTest {
 	}
 
 	@Test
+	void paidCorpsesCountPerType() {
+		Tracker t = running();
+		corpse(t, "UMBER", 1000);
+		corpse(t, "LAPIS", 20_000);
+		corpse(t, "VANGUARD", 40_000);
+		Breakdown b = t.sessionBreakdown.copy();
+		assertEquals(3000, t.sessionCoins, 1e-9);
+		double vanguardKey = b.paidKeys.get("VANGUARD") == null ? 0 : b.paidKeys.get("VANGUARD").coins;
+		// Umber on, Vanguard off: neither the Vanguard loot nor its key counts.
+		Breakdown.Corpses umber = new Breakdown.Corpses(java.util.Set.of("UMBER"), true);
+		assertEquals(2000 - 50_000, Tracker.net(3000, b, umber), 1e-9);
+		assertEquals(2000, b.view(umber).total(Breakdown.CORPSE), 1e-9);
+		assertEquals("Anahtar: 1 Umber Key · -50,0k", b.view(umber).keyText());
+		assertEquals(2000, Tracker.net(3000, b, new Breakdown.Corpses(java.util.Set.of("UMBER"), false)), 1e-9);
+		// Nothing paid counts: only Lapis, also with the key setting left on.
+		Breakdown.Corpses none = new Breakdown.Corpses(java.util.Set.of(), true);
+		assertEquals(1000, Tracker.net(3000, b, none), 1e-9);
+		assertEquals(null, b.view(none).keyText());
+		assertEquals(3000 - 50_000 - vanguardKey, Tracker.net(3000, b, Breakdown.Corpses.ALL_LESS_KEYS), 1e-9);
+		// A deleted session takes its typed keys out of Toplam too.
+		Breakdown total = t.totalBreakdown.copy();
+		total.subtract(b);
+		assertTrue(total.paidKeys.isEmpty());
+		assertEquals(0, total.keyCoins, 1e-9);
+	}
+
+	@Test
+	void oldPaidLootWithoutTypeCountsOnlyWithAllTypes() {
+		Breakdown b = new Breakdown();
+		b.addCoins(Breakdown.KEYED, "Tungsten", 700);
+		b.addCoins(Breakdown.CORPSE, "Tungsten", 300);
+		b.keys.put("Skeleton Key", 1.0);
+		b.keyCoins = 400;
+		b.paidKeys = null;
+		assertEquals(300, Tracker.net(1000, b, new Breakdown.Corpses(java.util.Set.of("UMBER", "VANGUARD"), true)), 1e-9);
+		assertEquals(600, Tracker.net(1000, b, Breakdown.Corpses.ALL_LESS_KEYS), 1e-9);
+		assertEquals("Anahtar: 1 Skeleton Key · -400", b.view(Breakdown.Corpses.ALL_LESS_KEYS).keyText());
+	}
+
+	@Test
 	void corpseKeysAreKeptApart() {
 		Tracker t = running();
 		corpse(t, "UMBER", 1000);

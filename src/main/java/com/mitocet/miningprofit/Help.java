@@ -55,10 +55,10 @@ public final class Help {
 		new Group("Sayım ayarları", List.of(
 			new Entry("bosta", "/kazanc bosta [sn]", "Boşta süre durması",
 				"Bu kadar saniye hiç kazanç gelmezse süre durur, ilk kazançta devam eder; saatlik sadece aktif süreyle hesaplanır. Varsayılan 90, 0 = hiç durmasın. Sayı yazmazsan şu anki ayarı söyler."),
-			new Entry("corpse", "/kazanc corpse", "Paralı corpse loot'unu say (aç/kapa)",
-				"Kapalıyken (varsayılan) sadece kazdıkların ve Lapis corpse loot'u sayılır: Tungsten/Umber/Vanguard loot'u da, anahtarı da kazanca girmez. Açıkken loot'ları sayılır; anahtarın düşülmesi ayrı ayar (/kazanc anahtar). Geriye dönük: açıp kapatınca eski sessionlar ve Toplam da değişir. /kazanc menüsünde ve /kazanc gecmis'te \"Paralı corpse\" butonu."),
+			new Entry("corpse", "/kazanc corpse [tungsten|umber|vanguard|hepsi|yok]", "Hangi paralı corpse'ların loot'u sayılsın",
+				"Tür yazınca o corpse'un loot'unu saymayı açar/kapatır; hepsi ya da yok hepsini birden ayarlar; tek başına şu anki ayarı söyler. Varsayılan: hiçbiri, sadece kazdıkların ve Lapis corpse loot'u. Kapalı türün loot'u da anahtarı da kazanca girmez; açık olanların anahtarının düşülmesi ayrı ayar (/kazanc anahtar). Geriye dönük: eski sessionlar ve Toplam da değişir. v1.0.59 ve öncesinde corpse türü kaydedilmediği için o loot sadece üç tür de açıkken sayılır. /kazanc menüsünde ve /kazanc gecmis'te her tür için buton var."),
 			new Entry("anahtar", "/kazanc anahtar", "Paralı corpse anahtarını kazançtan düş (aç/kapa)",
-				"Sadece paralı corpse loot'u sayılırken (/kazanc corpse) işe yarar. Açıkken kullanılan Tungsten/Umber/Skeleton Key'lerin fiyatı kazançtan düşülür (büyük kutuda Corpse Loot altında), kapalıyken düşülmez. Resourceful anahtarı kurtarırsa düşülmez. Geriye dönük. /kazanc menüsünde ve /kazanc gecmis'te \"Anahtarı düş\" butonu."),
+				"Sadece loot'u sayılan türler için (/kazanc corpse). Açıkken kullanılan Tungsten/Umber/Skeleton Key'lerin fiyatı kazançtan düşülür (büyük kutuda Corpse Loot altında), kapalıyken düşülmez. Resourceful anahtarı kurtarırsa düşülmez. Geriye dönük. /kazanc menüsünde ve /kazanc gecmis'te \"Anahtarı düş\" butonu."),
 			new Entry("sackmesaj", "/kazanc sackmesaj", "[Sacks] mesajlarını sohbette gizle/göster",
 				"Açınca Hypixel'in 30 saniyede bir gelen [Sacks] mesajları sohbette görünmez; mod onları yine okur ve sayar, sadece sohbet temiz kalır. Tekrar yazınca geri gelir. Menüde 'Sack mesajları' butonu."),
 			new Entry("fiyat", "/kazanc fiyat", "Fiyatları hemen yenile",
@@ -88,7 +88,7 @@ public final class Help {
 
 	/** Things the mod does on its own, so the player knows what is and isn't counted. */
 	public static final List<String> NOTES = List.of(
-		"Sayılır: sack mesajlarındaki mining itemleri ve gemler, frozen corpse loot'u (paralı corpse ayarı kapalıyken sadece Lapis), envantere düşen her mining itemi (sack doluyken, /pickupstash ile…).",
+		"Sayılır: sack mesajlarındaki mining itemleri ve gemler, frozen corpse loot'u (Lapis hep, paralı olanlar /kazanc corpse ayarına göre), envantere düşen her mining itemi (sack doluyken, /pickupstash ile…).",
 		"Oyunu kapatınca session biter ve geçmişe kaydedilir; sonraki açışta SkyBlock'a girince özeti ve sack kontrolü gelir, yeni session /kazanc baslat ile başlar.",
 		"Sayılmaz: envanterden ya da Sack menüsünden sack'e koyulanlar, /craft ile yapılanlar, sack'ten alınanlar, Q ile yere atıp 30 sn içinde geri aldıkların.",
 		"Değerler sitedeki Mining sekmesinin en kârlı yoluyla hesaplanır. Kutuyu T ile sohbeti açıp sürükleyebilir, köşesinden büyütebilirsin.");

@@ -35,7 +35,6 @@ public final class HistoryScreen extends Screen {
 	private Button checkButton;
 	private Button deleteButton;
 	private Button autoFixButton;
-	private Button paidCorpsesButton;
 	private Button keyCostButton;
 	private Button tagButton;
 	private Button filterButton;
@@ -79,7 +78,7 @@ public final class HistoryScreen extends Screen {
 		detailW = width - detailX - 10;
 		top = 32;
 		bottom = height - 32;
-		listBottom = height - 104;
+		listBottom = height - 114;
 		listTop = top + 24;
 		int y = height - 26;
 		// Mining method filter (Mito, 2026-11-29): only that tag's sessions, with their total and per hour.
@@ -97,19 +96,23 @@ public final class HistoryScreen extends Screen {
 			"Var: sadece Mining Fiesta sırasında geçen sessionlar (süresinin en az yarısı). Yok: Fiesta'sız olanlar. Üstte onların toplamı ve saatliği yazar.")));
 		// Same settings as /kazanc corpse and /kazanc anahtar; the list and details are drawn with it every frame,
 		// so the totals change at once (retroactive).
-		paidCorpsesButton = addRenderableWidget(Button.builder(paidCorpsesText(), (b) -> {
-			mod.menuTogglePaidCorpses();
-			b.setMessage(paidCorpsesText());
-			keyCostButton.setMessage(SettingsScreen.keyCostText(mod.config));
-			keyCostButton.active = mod.config.paidCorpses();
-		}).pos(listX, height - 98).size(listW, 20).build());
-		paidCorpsesButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
-			"Tungsten/Umber/Vanguard corpse loot'u kazanca sayılsın mı. Kapalı: sadece Lapis corpse loot'u ve kazdıkların. Bütün sessionlar ve Toplam için.")));
+		int third = (listW - 4) / 3;
+		for (int i = 0; i < Breakdown.PAID.size(); i++) {
+			String type = Breakdown.PAID.get(i);
+			Button p = addRenderableWidget(Button.builder(paidCorpseText(type), (b) -> {
+				mod.menuTogglePaidCorpse(type);
+				b.setMessage(paidCorpseText(type));
+				keyCostButton.setMessage(SettingsScreen.keyCostText(mod.config));
+				keyCostButton.active = !mod.config.paidCorpses().isEmpty();
+			}).pos(listX + i * (third + 2), height - 98).size(third, 20).build());
+			p.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+				Breakdown.title(type) + " corpse loot'u kazanca sayılsın mı. Yeşil: sayılıyor, gri: ne loot'u ne anahtarı sayılıyor. Bütün sessionlar ve Toplam için; türü bilinmeyen eski loot sadece üçü de açıkken sayılır.")));
+		}
 		keyCostButton = addRenderableWidget(Button.builder(SettingsScreen.keyCostText(mod.config), (b) -> {
 			mod.menuToggleKeyCost();
 			b.setMessage(SettingsScreen.keyCostText(mod.config));
 		}).pos(listX, height - 74).size(listW, 20).build());
-		keyCostButton.active = mod.config.paidCorpses();
+		keyCostButton.active = !mod.config.paidCorpses().isEmpty();
 		autoFixButton = addRenderableWidget(Button.builder(autoFixText(), (b) -> {
 			mod.menuToggleAutoFix();
 			b.setMessage(autoFixText());
@@ -155,8 +158,9 @@ public final class HistoryScreen extends Screen {
 		return Component.literal("Fiesta: " + (f == null ? "Hepsi" : f.equals(History.FIESTA_YES) ? "§6Var" : "§7Yok"));
 	}
 
-	private Component paidCorpsesText() {
-		return Component.literal("Paralı corpse: " + (mod.config.paidCorpses() ? "§aAçık" : "Kapalı"));
+	/** Green while its loot counts, grey while not (the buttons are too narrow for more). */
+	private Component paidCorpseText(String type) {
+		return Component.literal((mod.config.paidCorpses().contains(type) ? "§a" : "§7") + Breakdown.title(type));
 	}
 
 	private Component autoFixText() {
@@ -251,6 +255,8 @@ public final class HistoryScreen extends Screen {
 				+ sum.count() + " session  §8(Hepsi: " + Format.coins(total) + " · " + Format.coins(Tracker.perHour(total, totalMs)) + "/sa)"),
 				width / 2, 19, History.MUTED);
 		}
+
+		g.text(font, "Sayılan paralı corpse'lar:", listX + 2, height - 109, History.MUTED, true);
 
 		// List.
 		box(g, listX, listTop, listW, listBottom - listTop);

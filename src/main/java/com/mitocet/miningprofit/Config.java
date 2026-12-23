@@ -38,11 +38,11 @@ public final class Config {
 	/** Write what the mod reads to mining-profit-calc-debug.log (/kazanc kayit). */
 	public boolean debugLog;
 	/**
-	 * Count the loot of corpses that need a key (/kazanc corpse). null = saved before this was its
-	 * own setting (2026-12-23), when keyCost turned both on.
+	 * Paid corpse types whose loot counts (/kazanc corpse), of Breakdown.PAID. null = saved before
+	 * this was its own setting (until v1.0.59), when keyCost turned all of them on.
 	 */
-	public Boolean paidCorpses;
-	/** Take the corpse keys used off the earnings (/kazanc anahtar). Only matters while paidCorpses is on. */
+	public Set<String> paidCorpses;
+	/** Take the corpse keys used off the earnings (/kazanc anahtar). Only the keys of the types in paidCorpses. */
 	public boolean keyCost;
 	/** Seconds with nothing earned after which the time stops (/kazanc bosta); 0 = never. */
 	public int idleSeconds = 90;
@@ -97,14 +97,20 @@ public final class Config {
 	/** Old flag of fix 1 (v1.0.48); read into coalFix. */
 	public boolean coalRevalued;
 
-	public boolean paidCorpses() {
-		return paidCorpses == null ? keyCost : paidCorpses;
+	public Set<String> paidCorpses() {
+		return paidCorpses != null ? paidCorpses : keyCost ? Set.copyOf(Breakdown.PAID) : Set.of();
+	}
+
+	/** Turns one paid corpse type on or off. */
+	public void togglePaidCorpse(String type) {
+		Set<String> s = new HashSet<>(paidCorpses());
+		if (!s.remove(type)) s.add(type);
+		paidCorpses = s;
 	}
 
 	/** Which corpses count, from both settings. */
 	public Breakdown.Corpses corpses() {
-		if (!paidCorpses()) return Breakdown.Corpses.LAPIS;
-		return keyCost ? Breakdown.Corpses.ALL_LESS_KEYS : Breakdown.Corpses.ALL;
+		return new Breakdown.Corpses(paidCorpses(), keyCost);
 	}
 
 	/** A session ended because the game was closed. */
