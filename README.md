@@ -15,7 +15,7 @@ Sonraki sürümler için elle indirmek gerekmez: oyunda `/kazanc update` yaz. Ye
 | Komut | Ne yapar |
 | --- | --- |
 | `/kazanc help`, `/kazanc yardim` | Bütün komutları Türkçe açıklamalarıyla listeler; komutun üstüne gelince ayrıntısı çıkar, tıklayınca komut sohbete yazılır |
-| `/kazanc baslat` | Yeni session başlatır (session sıfırlanır) |
+| `/kazanc baslat` | Yeni session başlatır (süren ya da durmuş session önce geçmişe kaydedilir) |
 | `/kazanc dur` | Durdurur ve özeti sohbete yazar |
 | `/kazanc bitir` | Session'ı bitirir: durdurur, özeti sohbete yazar, geçmişe kaydeder ve session'ı sıfırlar. Session açıkken oyunu kapatınca (ya da oyun çökünce) aynısı kendiliğinden olur |
 | `/kazanc devam` | Durdurulan session'a devam eder |

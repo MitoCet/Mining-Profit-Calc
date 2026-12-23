@@ -32,6 +32,22 @@ class OreTest {
 		return out;
 	}
 
+	/** Coal already held when the values first arrive (or get a new ore) was not picked up now. */
+	@Test
+	void heldItemsNewInTheValuesAreNotEarned() {
+		Prices[] p = {Prices.EMPTY};
+		Tracker t = new Tracker(() -> p[0]);
+		t.start(0);
+		t.onInventory(inv("Coal", 200), 1000);
+		p[0] = PRICES;
+		assertEquals(0, t.onInventory(inv("Coal", 200), 1500), 1e-9);
+		// What came in between those two looks still counts.
+		p[0] = Prices.EMPTY;
+		t.onInventory(inv("Coal", 200), 2000);
+		p[0] = PRICES;
+		assertEquals(10 * 6, t.onInventory(inv("Coal", 210), 2500), 1e-9);
+	}
+
 	@Test
 	void sackOresCount() {
 		Tracker t = running();

@@ -175,7 +175,7 @@ public final class SettingsScreen extends Screen {
 			"Kayıtlı API anahtarını siler (/kazanc api sil).", (b) -> run("api sil"));
 		add(colX[2], top + 30 + ROW, colW, Component.literal("Fiyatları yenile"),
 			"Fiyatları siteden hemen yeniden alır (/kazanc fiyat).", (b) -> run("fiyat"));
-		add(colX[2], top + 30 + 2 * ROW, colW, Component.literal("Güncelle (şu an v" + mod.version() + ")"),
+		add(colX[2], top + 30 + 2 * ROW, colW, Component.literal("Güncelle (v" + mod.version() + ")"),
 			"Yeni sürüm var mı bakar; varsa sohbette indirilsin mi diye sorar, [Evet]'e basınca indirir (/kazanc update).", (b) -> run("update"));
 		notify = add(colX[2], top + 30 + 3 * ROW, colW, Component.empty(),
 			"Oyun açılınca yeni sürüm varsa indirilsin mi diye sorsun mu (/kazanc update bildirim).", (b) -> run("update bildirim"));

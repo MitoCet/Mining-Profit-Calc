@@ -22,7 +22,7 @@ public final class Help {
 	public static final List<Group> GROUPS = List.of(
 		new Group("Session", List.of(
 			new Entry("baslat", "/kazanc baslat", "Yeni session başlatır",
-				"Session sıfırlanır ve sayım başlar. Fiyatlar siteden yenilenir. API anahtarı varsa Hypixel'den başlangıç sack sayıları alınır (/kazanc kontrol için)."),
+				"Süren ya da durdurulmuş session varsa önce geçmişe kaydedilir, sonra yeni session sıfırdan başlar. Fiyatlar siteden yenilenir. API anahtarı varsa Hypixel'den başlangıç sack sayıları alınır (/kazanc kontrol için)."),
 			new Entry("dur", "/kazanc dur", "Durdurur, özeti yazar",
 				"Sayım ve süre durur, session silinmez. /kazanc devam ile kaldığın yerden sürer."),
 			new Entry("devam", "/kazanc devam", "Durdurulan session'a devam eder",

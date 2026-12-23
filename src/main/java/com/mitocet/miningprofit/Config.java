@@ -3,9 +3,11 @@ package com.mitocet.miningprofit;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -103,14 +105,30 @@ public final class Config {
 			}
 		} catch (Exception e) {
 			MiningProfitClient.LOG.warn("Could not read {}", file, e);
+			// Keep the unreadable file: the next save would write over the whole history.
+			try {
+				Files.copy(file, file.resolveSibling(file.getFileName() + ".broken"), StandardCopyOption.REPLACE_EXISTING);
+			} catch (Exception e2) {
+				MiningProfitClient.LOG.warn("Could not keep a copy of {}", file, e2);
+			}
 		}
 		return new Config();
 	}
 
+	/** Written to a temporary file first, so a crash while saving never leaves half a file (the history is in it). */
 	public void save(Path file) {
 		try {
 			Files.createDirectories(file.getParent());
-			Files.writeString(file, GSON.toJson(this), StandardCharsets.UTF_8);
+			String json = GSON.toJson(this);
+			Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.writeString(tmp, json, StandardCharsets.UTF_8);
+			try {
+				Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+			} catch (IOException e) {
+				// The file is held open by something (Windows): write it directly, as before.
+				Files.writeString(file, json, StandardCharsets.UTF_8);
+				Files.deleteIfExists(tmp);
+			}
 		} catch (Exception e) {
 			MiningProfitClient.LOG.warn("Could not write {}", file, e);
 		}

@@ -189,16 +189,19 @@ public final class MiningProfitClient implements ClientModInitializer {
 		}).start();
 		ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
 			// Any menu but chat: what comes into the inventory meanwhile is not mined (ores).
-			// A screen is initialised again on resize, so each one is counted once.
-			if (!(screen instanceof ChatScreen) && openMenus.add(screen)) {
+			// A screen is initialised again on resize, so each one is counted once; Fabric drops its listeners
+			// then (new events per init), so the close listener is added every time.
+			if (!(screen instanceof ChatScreen)) {
 				// The own inventory (E): items can be dropped from it (dropped and picked up again is not a gain).
 				boolean own = screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen
 					|| screen instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 				String kind = own ? "ownmenu" : "menu";
-				tracker.onMenu(true, System.currentTimeMillis(), own);
-				if (config.debugLog) debug.simple(kind + "-open", System.currentTimeMillis());
+				if (openMenus.add(screen)) {
+					tracker.onMenu(true, System.currentTimeMillis(), own);
+					if (config.debugLog) debug.simple(kind + "-open", System.currentTimeMillis());
+				}
 				ScreenEvents.remove(screen).register((s) -> {
-					openMenus.remove(s);
+					if (!openMenus.remove(s)) return;
 					tracker.onMenu(false, System.currentTimeMillis(), own);
 					if (config.debugLog) debug.simple(kind + "-close", System.currentTimeMillis());
 				});
@@ -230,8 +233,9 @@ public final class MiningProfitClient implements ClientModInitializer {
 					ScreenMouseEvents.allowMouseClick(screen).register((s, e) -> !gemHud.click(e.x(), e.y(), e.button()));
 					ScreenMouseEvents.allowMouseRelease(screen).register((s, e) -> !gemHud.release());
 					ScreenEvents.remove(screen).register((s) -> gemHud.release());
+					// The guide may need the room on the left: no forge list there while it is on.
+					if (config.gemGuide) return;
 				}
-				return;
 			}
 			// An inventory or menu (forge, chest, sack…): the forge list is drawn flush on its left and clickable.
 			if (screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> menu) {
@@ -324,11 +328,19 @@ public final class MiningProfitClient implements ClientModInitializer {
 				.then(ClientCommands.literal("ozet").executes(this::status))
 				.then(ClientCommands.literal("baslat").executes((c) -> {
 					long now = System.currentTimeMillis();
+					// The previous game's session is still being checked: that check gives the new base.
+					boolean prevCheck = config.sackCheck.previousPending && hasKey();
+					// A session still running (or stopped) goes to the history first: its coins are in Toplam,
+					// which is the sum of the saved sessions and the running one.
+					History.Session kept = null;
+					if (hasLiveSession(now)) {
+						long endedId = config.sackCheck.endedId;
+						kept = endSession(now);
+						if (prevCheck) config.sackCheck.endedId = endedId;
+					}
 					tracker.start(now);
 					resetLiveFiesta();
 					config.liveCheck = null;
-					// The previous game's session is still being checked: that check gives the new base.
-					boolean prevCheck = config.sackCheck.previousPending && hasKey();
 					if (!prevCheck) {
 						config.sackCheck.endedCoins = null;
 						config.sackCheck.endedId = 0;
@@ -337,6 +349,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 					logControl("start", now);
 					save();
 					refreshPricesAsync();
+					if (kept != null) {
+						say(c, "Önceki session geçmişe kaydedildi: "
+							+ Format.coins(Tracker.net(kept.coins, kept.breakdown, config.keyCost)) + " (" + Format.time(kept.ms) + ").");
+						if (History.needsTag(kept)) c.getSource().sendFeedback(tagReminder());
+					}
 					say(c, "Yeni session başladı. Sack ve corpse kazançları sayılıyor.");
 					if (hasKey() && !prevCheck) takeBase(c.getSource());
 					return Command.SINGLE_SUCCESS;
@@ -351,6 +368,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 				}))
 				.then(ClientCommands.literal("bitir").executes((c) -> {
 					long now = System.currentTimeMillis();
+					// Nothing to end: keep what /kazanc kontrol and Düzelt know about the last ended session.
+					if (!hasLiveSession(now)) return say(c, "Süren session yok. Yeni session için /kazanc baslat.");
 					long ms = tracker.sessionMs(now);
 					double coins = Tracker.net(tracker.sessionCoins, tracker.sessionBreakdown, config.keyCost);
 					History.Session savedRec = endSession(now);
@@ -377,6 +396,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 				}))
 				.then(ClientCommands.literal("devam").executes((c) -> {
 					long now = System.currentTimeMillis();
+					if (!hasLiveSession(now)) return say(c, "Devam edecek session yok. Yeni session için /kazanc baslat.");
 					tracker.resume(now);
 					logControl("resume", now);
 					save();
@@ -1015,8 +1035,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 		return hasKey();
 	}
 
+	/** "1.0.59 · MC 26.3", short for the menu button. */
 	public String version() {
-		return updater != null ? updater.currentVersion() : "?";
+		if (updater == null) return "?";
+		String mc = gameVersion();
+		return updater.currentVersion() + (mc == null ? "" : " · MC " + mc);
 	}
 
 	private boolean hasKey() {

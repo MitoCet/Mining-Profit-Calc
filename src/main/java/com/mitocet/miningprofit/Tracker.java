@@ -541,6 +541,9 @@ public final class Tracker {
 	public static final long INVENTORY_MS = 60_000;
 	// Mining items in the inventory at the last look (item id -> count), null = not known yet.
 	private Map<String, Double> inventory;
+	// The stacks and the values of that look.
+	private List<Map.Entry<String, Integer>> inventoryStacks = List.of();
+	private Prices inventoryPrices;
 	// Recent inventory changes per item id, kept apart: what came in, and what went out
 	// (e.g. put into the sacks). Kept apart so taking out and putting back in can be matched
 	// whatever order the sack messages come in.
@@ -696,11 +699,12 @@ public final class Tracker {
 		}
 		double earned = 0;
 		Prices p = prices.get();
-		Map<String, Double> counts = new HashMap<>();
-		for (Map.Entry<String, Integer> s : stacks) {
-			Prices.Item item = p.byName(s.getKey());
-			if (item != null && item.mining()) counts.merge(item.id(), (double) s.getValue(), Double::sum);
-		}
+		Map<String, Double> counts = miningCounts(stacks, p);
+		// New values may know items the last look did not (first download, an ore added to the site):
+		// read that look again with them, or what was already held would count as picked up now.
+		if (inventory != null && p != inventoryPrices) inventory = miningCounts(inventoryStacks, p);
+		inventoryPrices = p;
+		inventoryStacks = stacks;
 		if (inventory != null) {
 			Map<String, Double> diff = new HashMap<>(counts);
 			for (Map.Entry<String, Double> e : inventory.entrySet()) diff.merge(e.getKey(), -e.getValue(), Double::sum);
@@ -742,6 +746,15 @@ public final class Tracker {
 		}
 		inventory = counts;
 		return earned;
+	}
+
+	private static Map<String, Double> miningCounts(List<Map.Entry<String, Integer>> stacks, Prices p) {
+		Map<String, Double> counts = new HashMap<>();
+		for (Map.Entry<String, Integer> s : stacks) {
+			Prices.Item item = p.byName(s.getKey());
+			if (item != null && item.mining()) counts.merge(item.id(), (double) s.getValue(), Double::sum);
+		}
+		return counts;
 	}
 
 	/**
