@@ -30,6 +30,7 @@ public final class SettingsScreen extends Screen {
 	private Button size;
 	private Button tab;
 	private Button stopped;
+	private Button paidCorpses;
 	private Button keyCost;
 	private Button sackMsg;
 	private Button autoFix;
@@ -114,10 +115,13 @@ public final class SettingsScreen extends Screen {
 		tab = add(1, 1, Component.empty(), "Kutuda Session ile Toplam arasında geçer (/kazanc sekme).", (b) -> run("sekme"));
 		stopped = add(1, 2, Component.empty(), "Session durmuşken kutu görünsün mü (/kazanc goster, /kazanc gizle).",
 			(b) -> run(mod.config.showStopped ? "gizle" : "goster"));
-		keyCost = add(1, 3, Component.empty(),
-			"Kapalı: sadece Lapis corpse loot'u sayılır. Açık: bütün corpse'lar sayılır, kullanılan anahtarlar düşülür. Geriye dönük (/kazanc anahtar).",
+		paidCorpses = add(1, 3, Component.empty(),
+			"Tungsten/Umber/Vanguard corpse loot'u kazanca sayılsın mı (/kazanc corpse). Kapalı: sadece Lapis corpse loot'u ve kazdıkların. Geriye dönük.",
+			(b) -> run("corpse"));
+		keyCost = add(1, 4, Component.empty(),
+			"Paralı corpse'larda kullanılan anahtarların fiyatı kazançtan düşülsün mü (/kazanc anahtar). Paralı corpse kapalıyken düşülmez. Geriye dönük.",
 			(b) -> run("anahtar"));
-		autoFix = add(1, 4, Component.empty(),
+		autoFix = add(colX[2], top + 30 + 7 * ROW, colW, Component.empty(),
 			"Açıkken sack kontrolünde bulunan eksikler kendiliğinden eklenir (geçmiş menüsündeki ile aynı).",
 			(b) -> mod.menuToggleAutoFix());
 		idleDown = add(colX[1], top + 5 * ROW, 20, Component.literal("−"), "30 sn azalt (0 = hiç durmasın).",
@@ -210,6 +214,11 @@ public final class SettingsScreen extends Screen {
 		return Component.literal(name + ": " + (on ? "§aAçık" : "Kapalı"));
 	}
 
+	/** "Anahtarı düş" button, also in the history menu; no state while paid corpses do not count. */
+	static Component keyCostText(Config c) {
+		return c.paidCorpses() ? onOff("Anahtarı düş", c.keyCost) : Component.literal("Anahtarı düş: —");
+	}
+
 	/** Labels and active states from the settings as they are now (commands change them). */
 	private void refresh() {
 		long now = System.currentTimeMillis();
@@ -227,7 +236,9 @@ public final class SettingsScreen extends Screen {
 		size.setMessage(Component.literal("Kutu: " + (mod.config.big ? "Büyük" : "Küçük")));
 		tab.setMessage(Component.literal("Sekme: " + (mod.config.sessionTab ? "Session" : "Toplam")));
 		stopped.setMessage(Component.literal("Durmuşken kutu: " + (mod.config.showStopped ? "Görünür" : "Gizli")));
-		keyCost.setMessage(onOff("Anahtarlı corpse", mod.config.keyCost));
+		paidCorpses.setMessage(onOff("Paralı corpse", mod.config.paidCorpses()));
+		keyCost.setMessage(keyCostText(mod.config));
+		keyCost.active = mod.config.paidCorpses();
 		autoFix.setMessage(onOff("Oto düzelt", mod.config.autoFix));
 		idle.setMessage(Component.literal(mod.config.idleSeconds > 0 ? "Boşta durma: " + mod.config.idleSeconds + " sn" : "Boşta durma: yok"));
 		idle.active = false;
@@ -252,8 +263,8 @@ public final class SettingsScreen extends Screen {
 		super.extractRenderState(g, mouseX, mouseY, a);
 		long now = System.currentTimeMillis();
 		g.centeredText(font, title, width / 2, 8, History.HEAD);
-		double s = Tracker.net(mod.tracker.sessionCoins, mod.tracker.sessionBreakdown, mod.config.keyCost);
-		double t = Tracker.net(mod.tracker.totalCoins, mod.tracker.totalBreakdown, mod.config.keyCost);
+		double s = Tracker.net(mod.tracker.sessionCoins, mod.tracker.sessionBreakdown, mod.config.corpses());
+		double t = Tracker.net(mod.tracker.totalCoins, mod.tracker.totalBreakdown, mod.config.corpses());
 		long sms = mod.tracker.sessionMs(now);
 		String state = mod.tracker.running() ? (mod.tracker.idle(now) ? "§7(boşta)" : "§a(sayıyor)") : "§7(durdu)";
 		g.centeredText(font, Component.literal("Session: §e" + Format.coins(s) + "§r · §e" + Format.coins(Tracker.perHour(s, sms))

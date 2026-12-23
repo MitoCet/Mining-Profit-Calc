@@ -387,7 +387,7 @@ public final class History {
 		return null;
 	}
 
-	/** Earnings, counted time and number of sessions of a group (keys as /kazanc anahtar). */
+	/** Earnings, counted time and number of sessions of a group (corpses as set). */
 	public record Sum(double coins, long ms, int count) {
 		public double perHour() {
 			return Tracker.perHour(coins, ms);
@@ -395,12 +395,12 @@ public final class History {
 	}
 
 	/** Adds up the sessions ({@code live} may be null) that pass the filter. */
-	public Sum sum(String filter, Session live, boolean keys) {
-		return sum(filter, null, live, keys);
+	public Sum sum(String filter, Session live, Breakdown.Corpses corpses) {
+		return sum(filter, null, live, corpses);
 	}
 
 	/** {@link #sum} with the Fiesta filter too (null = all). */
-	public Sum sum(String filter, String fiesta, Session live, boolean keys) {
+	public Sum sum(String filter, String fiesta, Session live, Breakdown.Corpses corpses) {
 		double c = 0;
 		long ms = 0;
 		int n = 0;
@@ -408,7 +408,7 @@ public final class History {
 		if (live != null) all.add(live);
 		for (Session s : all) {
 			if (!matches(s.tag, filter) || !matchesFiesta(s, fiesta)) continue;
-			c += Tracker.net(s.coins, s.breakdown, keys);
+			c += Tracker.net(s.coins, s.breakdown, corpses);
 			ms += s.ms;
 			n++;
 		}
@@ -536,12 +536,12 @@ public final class History {
 
 	/**
 	 * The detail pane of a session: times, earnings, what it was earned from (as in the big box)
-	 * and the sack check. {@code title} is the first line; keys as /kazanc anahtar.
+	 * and the sack check. {@code title} is the first line; corpses as set.
 	 */
-	public static List<Line> lines(Session s, String title, boolean keys) {
+	public static List<Line> lines(Session s, String title, Breakdown.Corpses corpses) {
 		List<Line> out = new ArrayList<>();
-		double coins = Tracker.net(s.coins, s.breakdown, keys);
-		Breakdown bd = s.breakdown.view(keys);
+		double coins = Tracker.net(s.coins, s.breakdown, corpses);
+		Breakdown bd = s.breakdown.view(corpses);
 		if (needsTag(s)) out.add(Line.of("⚠ Bu session'a etiket koymadın. Aşağıdan \"Etiket koy!\"a bas.", WARN));
 		out.add(Line.of(title, HEAD));
 		out.add(new Line("Yöntem: " + (s.tag != null && !s.tag.isEmpty() ? "§d" + s.tag : "§7etiket yok (Etiket butonu)"), "", TEXT, TEXT));

@@ -938,7 +938,7 @@ public final class Tracker {
 
 	/**
 	 * A key was used (n = 1) or given back (n = -1). Kept apart from the earnings, valued at the
-	 * price of now: the box takes it off only while key costs are on (/kazanc anahtar).
+	 * price of now: the box takes it off only while /kazanc anahtar is on.
 	 */
 	private void useKey(String id, int n) {
 		Prices.Item key = prices.get().byId(id);
@@ -949,11 +949,15 @@ public final class Tracker {
 	}
 
 	/**
-	 * Earnings as shown. Key costs on: everything, less the keys used. Off: keyed corpse loot
-	 * (Tungsten/Umber/Vanguard) left out, so only Lapis corpses count.
+	 * Earnings as shown: without the loot of keyed corpses (Tungsten/Umber/Vanguard), with it, or
+	 * with it less the keys used.
 	 */
-	public static double net(double coins, Breakdown bd, boolean keys) {
-		return keys ? coins - bd.keyCoins : coins - bd.total(Breakdown.KEYED);
+	public static double net(double coins, Breakdown bd, Breakdown.Corpses corpses) {
+		return switch (corpses) {
+			case LAPIS -> coins - bd.total(Breakdown.KEYED);
+			case ALL -> coins;
+			case ALL_LESS_KEYS -> coins - bd.keyCoins;
+		};
 	}
 
 	private void closeCorpse() {

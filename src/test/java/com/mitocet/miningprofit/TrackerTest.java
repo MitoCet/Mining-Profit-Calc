@@ -324,7 +324,7 @@ class TrackerTest {
 		Tracker t = running();
 		for (String line : Tracker.lines("  UMBER CORPSE LOOT!\n  REWARDS\n    Umber Key x2\n    Tungsten x300")) t.onChatLine(line, 1000);
 		t.onSackMessage(List.of("  +500 Tungsten (Mining Sack)"), 20_000);
-		Breakdown b = t.sessionBreakdown.view(true);
+		Breakdown b = t.sessionBreakdown.view(Breakdown.Corpses.ALL_LESS_KEYS);
 		assertEquals(List.of(Breakdown.CORPSE, Breakdown.METAL), b.categories());
 		assertEquals(2 * 50000 + 300 * 100, b.total(Breakdown.CORPSE), 1e-9);
 		assertEquals("Tungsten: 200 · 20,0k", Breakdown.rowText("Tungsten", b.rows(Breakdown.METAL).get(0).getValue()));
@@ -520,23 +520,28 @@ class TrackerTest {
 		corpse(t, "LAPIS", 20_000);
 		corpse(t, "UMBER", 40_000);
 		Breakdown b = t.sessionBreakdown;
-		// Every corpse is read; what shows depends on /kazanc anahtar.
+		// Every corpse is read; what shows depends on /kazanc corpse and /kazanc anahtar.
 		assertEquals(3 * 10 * 100, t.sessionCoins, 1e-9);
 		assertEquals(2 * 50000, b.keyCoins, 1e-9);
 		assertEquals("Anahtar: 2 Umber Key · -100,0k", b.keyText());
 		// Off: only the Lapis corpse counts, keys not taken off.
-		assertEquals(1000, Tracker.net(t.sessionCoins, b, false), 1e-9);
-		Breakdown off = b.view(false);
+		assertEquals(1000, Tracker.net(t.sessionCoins, b, Breakdown.Corpses.LAPIS), 1e-9);
+		Breakdown off = b.view(Breakdown.Corpses.LAPIS);
 		assertEquals(List.of(Breakdown.CORPSE), off.categories());
 		assertEquals(1000, off.total(Breakdown.CORPSE), 1e-9);
 		assertEquals(null, off.keyText());
 		// On: all three count, less the two keys, all under Corpse Loot.
-		assertEquals(3000 - 100_000, Tracker.net(t.sessionCoins, b, true), 1e-9);
-		Breakdown on = b.view(true);
+		assertEquals(3000 - 100_000, Tracker.net(t.sessionCoins, b, Breakdown.Corpses.ALL_LESS_KEYS), 1e-9);
+		Breakdown on = b.view(Breakdown.Corpses.ALL_LESS_KEYS);
 		assertEquals(List.of(Breakdown.CORPSE), on.categories());
 		assertEquals(3000, on.total(Breakdown.CORPSE), 1e-9);
 		assertEquals("Tungsten: 30 · 3,0k", Breakdown.rowText("Tungsten", on.rows(Breakdown.CORPSE).get(0).getValue()));
 		assertEquals("Anahtar: 2 Umber Key · -100,0k", on.keyText());
+		// Loot counted but keys not taken off (/kazanc corpse on, /kazanc anahtar off).
+		assertEquals(3000, Tracker.net(t.sessionCoins, b, Breakdown.Corpses.ALL), 1e-9);
+		Breakdown all = b.view(Breakdown.Corpses.ALL);
+		assertEquals(3000, all.total(Breakdown.CORPSE), 1e-9);
+		assertEquals(null, all.keyText());
 		assertEquals(2 * 50000, t.totalBreakdown.keyCoins, 1e-9);
 		t.end(60_000);
 		assertEquals(0, t.sessionBreakdown.keyCoins, 1e-9);
@@ -559,8 +564,8 @@ class TrackerTest {
 		t.onChatLine("", 30_400);
 		assertEquals(0, t.sessionBreakdown.keyCoins, 1e-9);
 		// A kept key still makes it a keyed corpse: its loot counts only with key costs on.
-		assertEquals(0, Tracker.net(t.sessionCoins, t.sessionBreakdown, false), 1e-9);
-		assertEquals(2000, Tracker.net(t.sessionCoins, t.sessionBreakdown, true), 1e-9);
+		assertEquals(0, Tracker.net(t.sessionCoins, t.sessionBreakdown, Breakdown.Corpses.LAPIS), 1e-9);
+		assertEquals(2000, Tracker.net(t.sessionCoins, t.sessionBreakdown, Breakdown.Corpses.ALL_LESS_KEYS), 1e-9);
 		// The next corpse uses its key again.
 		corpse(t, "UMBER", 32_000);
 		assertEquals(50000, t.sessionBreakdown.keyCoins, 1e-9);

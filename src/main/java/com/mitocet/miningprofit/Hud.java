@@ -72,9 +72,9 @@ public final class Hud {
 
 		boolean session = cfg.sessionTab;
 		Breakdown raw = session ? t.sessionBreakdown : t.totalBreakdown;
-		double coins = Tracker.net(session ? t.sessionCoins : t.totalCoins, raw, cfg.keyCost);
-		// Keyed corpse loot only shows (under Corpse Loot) while key costs are on.
-		Breakdown bd = raw.view(cfg.keyCost);
+		double coins = Tracker.net(session ? t.sessionCoins : t.totalCoins, raw, cfg.corpses());
+		// Keyed corpse loot only shows (under Corpse Loot) while paid corpses count.
+		Breakdown bd = raw.view(cfg.corpses());
 		long ms = session ? t.sessionMs(now) : t.totalMs(now);
 		String tabA = "Session";
 		String tabB = "Toplam";
@@ -88,7 +88,7 @@ public final class Hud {
 			for (String cat : cats) {
 				boolean open = cfg.open.contains(cat);
 				// With key costs on, Corpse Loot shows what is left after the keys.
-				boolean keys = cfg.keyCost && cat.equals(Breakdown.CORPSE) && bd.keyText() != null;
+				boolean keys = cat.equals(Breakdown.CORPSE) && bd.keyText() != null;
 				double total = bd.total(cat) - (keys ? bd.keyCoins : 0);
 				lines.add(new Line((open ? "▼ " : "▶ ") + cat + " · " + Format.coins(total), HEAD, cat));
 				if (open) {

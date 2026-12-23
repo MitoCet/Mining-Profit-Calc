@@ -37,7 +37,12 @@ public final class Config {
 	public Set<String> open = new HashSet<>();
 	/** Write what the mod reads to mining-profit-calc-debug.log (/kazanc kayit). */
 	public boolean debugLog;
-	/** Take the corpse keys used off the earnings (/kazanc anahtar). Off: keys are not counted. */
+	/**
+	 * Count the loot of corpses that need a key (/kazanc corpse). null = saved before this was its
+	 * own setting (2026-12-23), when keyCost turned both on.
+	 */
+	public Boolean paidCorpses;
+	/** Take the corpse keys used off the earnings (/kazanc anahtar). Only matters while paidCorpses is on. */
 	public boolean keyCost;
 	/** Seconds with nothing earned after which the time stops (/kazanc bosta); 0 = never. */
 	public int idleSeconds = 90;
@@ -91,6 +96,16 @@ public final class Config {
 	public int coalFix;
 	/** Old flag of fix 1 (v1.0.48); read into coalFix. */
 	public boolean coalRevalued;
+
+	public boolean paidCorpses() {
+		return paidCorpses == null ? keyCost : paidCorpses;
+	}
+
+	/** Which corpses count, from both settings. */
+	public Breakdown.Corpses corpses() {
+		if (!paidCorpses()) return Breakdown.Corpses.LAPIS;
+		return keyCost ? Breakdown.Corpses.ALL_LESS_KEYS : Breakdown.Corpses.ALL;
+	}
 
 	/** A session ended because the game was closed. */
 	public static final class Previous {

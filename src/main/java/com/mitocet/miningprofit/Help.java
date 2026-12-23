@@ -55,8 +55,10 @@ public final class Help {
 		new Group("Sayım ayarları", List.of(
 			new Entry("bosta", "/kazanc bosta [sn]", "Boşta süre durması",
 				"Bu kadar saniye hiç kazanç gelmezse süre durur, ilk kazançta devam eder; saatlik sadece aktif süreyle hesaplanır. Varsayılan 90, 0 = hiç durmasın. Sayı yazmazsan şu anki ayarı söyler."),
-			new Entry("anahtar", "/kazanc anahtar", "Anahtarlı corpse'ları say, anahtarı düş (aç/kapa)",
-				"Kapalıyken (varsayılan) sadece Lapis corpse loot'u sayılır. Açıkken Tungsten/Umber/Vanguard corpse loot'u da sayılır ve kullanılan Tungsten/Umber/Skeleton Key'ler kazançtan düşülür (büyük kutuda Corpse Loot altında). Resourceful anahtarı kurtarırsa düşülmez. Geriye dönük: açıp kapatınca toplam da değişir. /kazanc menüsündeki ve /kazanc gecmis'teki \"Anahtarlı corpse\" butonu da aynı ayarı açıp kapatır."),
+			new Entry("corpse", "/kazanc corpse", "Paralı corpse loot'unu say (aç/kapa)",
+				"Kapalıyken (varsayılan) sadece kazdıkların ve Lapis corpse loot'u sayılır: Tungsten/Umber/Vanguard loot'u da, anahtarı da kazanca girmez. Açıkken loot'ları sayılır; anahtarın düşülmesi ayrı ayar (/kazanc anahtar). Geriye dönük: açıp kapatınca eski sessionlar ve Toplam da değişir. /kazanc menüsünde ve /kazanc gecmis'te \"Paralı corpse\" butonu."),
+			new Entry("anahtar", "/kazanc anahtar", "Paralı corpse anahtarını kazançtan düş (aç/kapa)",
+				"Sadece paralı corpse loot'u sayılırken (/kazanc corpse) işe yarar. Açıkken kullanılan Tungsten/Umber/Skeleton Key'lerin fiyatı kazançtan düşülür (büyük kutuda Corpse Loot altında), kapalıyken düşülmez. Resourceful anahtarı kurtarırsa düşülmez. Geriye dönük. /kazanc menüsünde ve /kazanc gecmis'te \"Anahtarı düş\" butonu."),
 			new Entry("sackmesaj", "/kazanc sackmesaj", "[Sacks] mesajlarını sohbette gizle/göster",
 				"Açınca Hypixel'in 30 saniyede bir gelen [Sacks] mesajları sohbette görünmez; mod onları yine okur ve sayar, sadece sohbet temiz kalır. Tekrar yazınca geri gelir. Menüde 'Sack mesajları' butonu."),
 			new Entry("fiyat", "/kazanc fiyat", "Fiyatları hemen yenile",
@@ -86,7 +88,7 @@ public final class Help {
 
 	/** Things the mod does on its own, so the player knows what is and isn't counted. */
 	public static final List<String> NOTES = List.of(
-		"Sayılır: sack mesajlarındaki mining itemleri ve gemler, frozen corpse loot'u (anahtar ayarı kapalıyken sadece Lapis), envantere düşen her mining itemi (sack doluyken, /pickupstash ile…).",
+		"Sayılır: sack mesajlarındaki mining itemleri ve gemler, frozen corpse loot'u (paralı corpse ayarı kapalıyken sadece Lapis), envantere düşen her mining itemi (sack doluyken, /pickupstash ile…).",
 		"Oyunu kapatınca session biter ve geçmişe kaydedilir; sonraki açışta SkyBlock'a girince özeti ve sack kontrolü gelir, yeni session /kazanc baslat ile başlar.",
 		"Sayılmaz: envanterden ya da Sack menüsünden sack'e koyulanlar, /craft ile yapılanlar, sack'ten alınanlar, Q ile yere atıp 30 sn içinde geri aldıkların.",
 		"Değerler sitedeki Mining sekmesinin en kârlı yoluyla hesaplanır. Kutuyu T ile sohbeti açıp sürükleyebilir, köşesinden büyütebilirsin.");

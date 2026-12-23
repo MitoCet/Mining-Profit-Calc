@@ -32,4 +32,22 @@ class ConfigTest {
 		assertEquals(0, Config.load(file).totalCoins);
 		assertEquals("{\"totalCoins\": 12", Files.readString(tmp.resolve("mining-profit-calc.json.broken")));
 	}
+
+	/** Files from before /kazanc corpse: the single key setting turned both on or both off. */
+	@Test
+	void oldKeySettingGivesBothCorpseSettings() throws Exception {
+		Path file = tmp.resolve("mining-profit-calc.json");
+		Files.writeString(file, "{\"keyCost\": true}");
+		assertEquals(Breakdown.Corpses.ALL_LESS_KEYS, Config.load(file).corpses());
+		Files.writeString(file, "{}");
+		Config c = Config.load(file);
+		assertEquals(Breakdown.Corpses.LAPIS, c.corpses());
+		c.paidCorpses = true;
+		assertEquals(Breakdown.Corpses.ALL, c.corpses());
+		// Paid corpses off leaves out their keys too, whatever the key setting says.
+		c.keyCost = true;
+		c.paidCorpses = false;
+		c.save(file);
+		assertEquals(Breakdown.Corpses.LAPIS, Config.load(file).corpses());
+	}
 }

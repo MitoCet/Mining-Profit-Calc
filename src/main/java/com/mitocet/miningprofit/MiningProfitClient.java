@@ -366,7 +366,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 					refreshPricesAsync();
 					if (kept != null) {
 						say(c, "Önceki session geçmişe kaydedildi: "
-							+ Format.coins(Tracker.net(kept.coins, kept.breakdown, config.keyCost)) + " (" + Format.time(kept.ms) + ").");
+							+ Format.coins(Tracker.net(kept.coins, kept.breakdown, config.corpses())) + " (" + Format.time(kept.ms) + ").");
 						if (History.needsTag(kept)) c.getSource().sendFeedback(tagReminder());
 					}
 					say(c, "Yeni session başladı. Sack ve corpse kazançları sayılıyor.");
@@ -386,7 +386,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 					// Nothing to end: keep what /kazanc kontrol and Düzelt know about the last ended session.
 					if (!hasLiveSession(now)) return say(c, "Süren session yok. Yeni session için /kazanc baslat.");
 					long ms = tracker.sessionMs(now);
-					double coins = Tracker.net(tracker.sessionCoins, tracker.sessionBreakdown, config.keyCost);
+					double coins = Tracker.net(tracker.sessionCoins, tracker.sessionBreakdown, config.corpses());
 					History.Session savedRec = endSession(now);
 					boolean saved = savedRec != null;
 					// /kazanc kontrol after this still compares the session that just ended.
@@ -483,6 +483,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 					for (String w : tracker.warnings) say(c, "⚠ " + w);
 					return Command.SINGLE_SUCCESS;
 				}))
+				.then(ClientCommands.literal("corpse").executes((c) -> say(c, togglePaidCorpses())))
 				.then(ClientCommands.literal("anahtar").executes((c) -> {
 					return say(c, toggleKeyCost());
 				}))
@@ -735,14 +736,14 @@ public final class MiningProfitClient implements ClientModInitializer {
 		long now = System.currentTimeMillis();
 		long sms = tracker.sessionMs(now);
 		long tms = tracker.totalMs(now);
-		double s = Tracker.net(tracker.sessionCoins, tracker.sessionBreakdown, config.keyCost);
-		double t = Tracker.net(tracker.totalCoins, tracker.totalBreakdown, config.keyCost);
+		double s = Tracker.net(tracker.sessionCoins, tracker.sessionBreakdown, config.corpses());
+		double t = Tracker.net(tracker.totalCoins, tracker.totalBreakdown, config.corpses());
 		say(c, "Session: " + Format.coins(s) + " (" + Format.time(sms) + ", "
 			+ Format.coins(Tracker.perHour(s, sms)) + "/sa)"
 			+ (tracker.running() ? (tracker.idle(now) ? " · boşta" : "") : " · durdu"));
 		say(c, "Toplam: " + Format.coins(t) + " (" + Format.time(tms) + ", "
 			+ Format.coins(Tracker.perHour(t, tms)) + "/sa)"
-			+ (config.keyCost ? " · anahtarlar düşüldü" : ""));
+			+ (config.corpses() == Breakdown.Corpses.ALL_LESS_KEYS ? " · anahtarlar düşüldü" : ""));
 		return say(c, "§7Tüm komutlar: /kazanc help");
 	}
 
@@ -1223,7 +1224,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	/** Earnings the check compares: the running session's, or right after /kazanc bitir the ended one's. */
 	private double checkedCoins(long now) {
 		boolean ended = !tracker.running() && tracker.sessionMs(now) == 0 && config.sackCheck.endedCoins != null;
-		return ended ? config.sackCheck.endedCoins : Tracker.net(tracker.sessionCoins, tracker.sessionBreakdown, config.keyCost);
+		return ended ? config.sackCheck.endedCoins : Tracker.net(tracker.sessionCoins, tracker.sessionBreakdown, config.corpses());
 	}
 
 	/**
@@ -1538,13 +1539,29 @@ public final class MiningProfitClient implements ClientModInitializer {
 			: "[Sacks] mesajları sohbette görünüyor.";
 	}
 
-	/** Flips the corpse key setting (/kazanc anahtar and the button in /kazanc gecmis). */
+	/** Flips counting the loot of paid corpses (/kazanc corpse and its button in the menus). */
+	private String togglePaidCorpses() {
+		config.paidCorpses = !config.paidCorpses();
+		save();
+		if (!config.paidCorpses) return "Paralı corpse loot'u (Tungsten/Umber/Vanguard) sayılmıyor, anahtarları da düşülmüyor. Lapis corpse'ları sayılıyor. Açmak için /kazanc corpse.";
+		return "Paralı corpse loot'u (Tungsten/Umber/Vanguard) sayılıyor, anahtar fiyatı " + (config.keyCost ? "düşülüyor" : "düşülmüyor") + " (/kazanc anahtar). Kapatmak için /kazanc corpse.";
+	}
+
+	/** Flips taking the keys off (/kazanc anahtar and its button in the menus). Without paid corpse loot there is nothing to take off. */
 	private String toggleKeyCost() {
+		if (!config.paidCorpses()) return "Paralı corpse loot'u sayılmadığı için anahtar da düşülmüyor. Önce /kazanc corpse ile loot'u aç.";
+		config.paidCorpses = true; // keep it on when it still followed the old single setting
 		config.keyCost = !config.keyCost;
 		save();
 		return config.keyCost
-			? "Tüm corpse'lar sayılıyor, anahtarlar kazançtan düşülüyor (büyük kutuda Corpse Loot altında). Kapatmak için /kazanc anahtar ya da /kazanc gecmis'teki buton."
-			: "Sadece Lapis corpse'ları sayılıyor (anahtar istemeyen). Tungsten/Umber/Vanguard için /kazanc anahtar ya da /kazanc gecmis'teki buton.";
+			? "Anahtar fiyatı kazançtan düşülüyor (büyük kutuda Corpse Loot altında). Kapatmak için /kazanc anahtar."
+			: "Anahtar fiyatı düşülmüyor, paralı corpse loot'u sayılmaya devam ediyor. Loot'u da saymamak için /kazanc corpse.";
+	}
+
+	public void menuTogglePaidCorpses() {
+		String msg = togglePaidCorpses();
+		FabricClientCommandSource src = menuSource();
+		if (src != null) say(src, msg);
 	}
 
 	public void menuToggleKeyCost() {
@@ -1748,7 +1765,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	private void endOnExit(long now, boolean crashed) {
 		long ms = tracker.sessionMs(now);
 		if (ms <= 0 && tracker.sessionCoins <= 0) return;
-		double coins = Tracker.net(tracker.sessionCoins, tracker.sessionBreakdown, config.keyCost);
+		double coins = Tracker.net(tracker.sessionCoins, tracker.sessionBreakdown, config.corpses());
 		endSession(now);
 		config.sackCheck.endedCoins = coins;
 		config.sackCheck.previousPending = config.sackCheck.hasBase() && hasKey();

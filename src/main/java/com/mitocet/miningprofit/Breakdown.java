@@ -24,9 +24,19 @@ public final class Breakdown {
 	public static final String ORE = "Ore";
 	/**
 	 * Loot of corpses that need a key (Tungsten/Umber/Vanguard), kept apart from Lapis loot: it
-	 * only counts while key costs are on (/kazanc anahtar), and then shows under Corpse Loot.
+	 * only counts while paid corpses are on (/kazanc corpse), and then shows under Corpse Loot.
 	 */
 	public static final String KEYED = "Corpse Loot (anahtarlı)";
+
+	/** Which corpses count, from the two settings /kazanc corpse and /kazanc anahtar (Mito, 2026-12-23). */
+	public enum Corpses {
+		/** Only Lapis corpses: loot of paid ones is left out, and so are their keys. */
+		LAPIS,
+		/** Every corpse, keys not taken off. */
+		ALL,
+		/** Every corpse, less the keys used. */
+		ALL_LESS_KEYS
+	}
 
 	/** Order of the kinds inside a row: raw first, then Enchanted; gem tiers low to high. */
 	private static final List<String> UNIT_ORDER = List.of("", "Block", "Enchanted", "Enchanted Block", "Rough", "Flawed", "Fine", "Flawless");
@@ -116,15 +126,16 @@ public final class Breakdown {
 	}
 
 	/**
-	 * What the box shows: with key costs on, keyed corpse loot joins Corpse Loot; with them off
-	 * it is left out (only Lapis corpses count then).
+	 * What the box shows: keyed corpse loot joins Corpse Loot, or is left out when only Lapis
+	 * corpses count; the keys only show when they are taken off.
 	 */
-	public Breakdown view(boolean keys) {
+	public Breakdown view(Corpses corpses) {
+		boolean keys = corpses == Corpses.ALL_LESS_KEYS;
 		Breakdown v = new Breakdown();
 		v.keys = keys ? keys() : new HashMap<>();
 		v.keyCoins = keys ? keyCoins : 0;
 		for (Map.Entry<String, Map<String, Row>> c : cats.entrySet()) {
-			if (c.getKey().equals(KEYED) && !keys) continue;
+			if (c.getKey().equals(KEYED) && corpses == Corpses.LAPIS) continue;
 			String cat = c.getKey().equals(KEYED) ? CORPSE : c.getKey();
 			for (Map.Entry<String, Row> r : c.getValue().entrySet()) {
 				Row to = v.row(cat, r.getKey());
