@@ -53,9 +53,9 @@ public final class Updater {
 		}
 	}
 
-	/** "v1.0.59 • 26.3", or only "v1.0.58" when the Minecraft version is unknown. */
+	/** "v1.0.59+26.3", or only "v1.0.58" when the Minecraft version is unknown. */
 	public static String label(String version, String minecraft) {
-		return "v" + version + (minecraft == null || minecraft.isBlank() ? "" : " • " + minecraft);
+		return "v" + version + (minecraft == null || minecraft.isBlank() ? "" : "+" + minecraft);
 	}
 
 	public static String labelOf(Path jar) {

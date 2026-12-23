@@ -1035,11 +1035,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 		return hasKey();
 	}
 
-	/** "1.0.59 • 26.3", short for the menu button. */
+	/** "1.0.59+26.3", short for the menu button. */
 	public String version() {
 		if (updater == null) return "?";
 		String mc = gameVersion();
-		return updater.currentVersion() + (mc == null ? "" : " • " + mc);
+		return updater.currentVersion() + (mc == null ? "" : "+" + mc);
 	}
 
 	private boolean hasKey() {
@@ -1923,7 +1923,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			.map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse(null);
 	}
 
-	/** "v1.0.59 • 26.3": the running mod and game version. */
+	/** "v1.0.59+26.3": the running mod and game version. */
 	private String currentLabel() {
 		return Updater.label(updater.currentVersion(), gameVersion());
 	}
