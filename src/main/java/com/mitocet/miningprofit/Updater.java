@@ -40,10 +40,41 @@ public final class Updater {
 	public static final String RELEASES_API = "https://api.github.com/repos/MitoCet/Mining-Profit-Calc/releases/latest";
 	public static final String RELEASES_PAGE = "https://github.com/MitoCet/Mining-Profit-Calc/releases";
 	private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("miningprofit");
-	private static final Pattern JAR_NAME = Pattern.compile("mining-profit-calc-(\\d+(?:\\.\\d+)*)\\.jar");
+	private static final Pattern JAR_NAME = Pattern.compile("mining-profit-calc-(\\d+(?:\\.\\d+)*)(?:-mc(\\d+(?:\\.\\d+)+))?\\.jar");
 
-	/** The newest release: its version (1.0.23), jar name, download link, size and sha256 (or null). */
-	public record Release(String version, String fileName, String url, long size, String sha256) {}
+	/**
+	 * The newest release: its version (1.0.23), jar name, download link, size, sha256 (or null) and the
+	 * Minecraft version it is built for, read from the jar name (mining-profit-calc-1.0.59-mc26.3.jar;
+	 * null for the releases before 26.3, which don't say).
+	 */
+	public record Release(String version, String fileName, String url, long size, String sha256, String minecraft) {
+		public Release(String version, String fileName, String url, long size, String sha256) {
+			this(version, fileName, url, size, sha256, null);
+		}
+	}
+
+	/** "v1.0.59 (Minecraft 26.3)", or only "v1.0.58" when the Minecraft version is unknown. */
+	public static String label(String version, String minecraft) {
+		return "v" + version + (minecraft == null || minecraft.isBlank() ? "" : " (Minecraft " + minecraft + ")");
+	}
+
+	public static String labelOf(Path jar) {
+		Matcher m = JAR_NAME.matcher(jar.getFileName().toString());
+		return m.matches() ? label(m.group(1), m.group(2)) : "v?";
+	}
+
+	/**
+	 * True when a jar built for Minecraft {@code built} loads in game version {@code running}: the first
+	 * two numbers must match (fabric.mod.json says "~26.3", which takes 26.3 and 26.3.x). A release that
+	 * doesn't say its version counts as fitting, like before. Stops /kazanc update from offering a jar
+	 * Fabric would refuse to load (the game would not start until the jar is removed by hand).
+	 */
+	public static boolean fitsGame(String built, String running) {
+		if (built == null || built.isBlank() || running == null || running.isBlank()) return true;
+		int[] b = numbers(built), r = numbers(running);
+		if (b.length < 2 || r.length < 2) return true;
+		return b[0] == r[0] && b[1] == r[1];
+	}
 
 	private final Path dir;
 	private final Path currentJar;
@@ -123,7 +154,7 @@ public final class Updater {
 			}
 			long size = a.has("size") ? a.get("size").getAsLong() : -1;
 			return new Release(version.isEmpty() ? m.group(1) : version, name,
-				a.get("browser_download_url").getAsString(), size, sha);
+				a.get("browser_download_url").getAsString(), size, sha, m.group(2));
 		}
 		throw new IllegalStateException("Release'te mining-profit-calc jar'ı yok.");
 	}

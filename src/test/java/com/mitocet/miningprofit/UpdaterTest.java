@@ -27,6 +27,26 @@ class UpdaterTest {
 	}
 
 	@Test
+	void onlyFitsItsOwnMinecraftVersion() {
+		String json = """
+			{"tag_name":"v1.0.59","assets":[
+			 {"name":"mining-profit-calc-1.0.59-mc26.3.jar","size":1,"browser_download_url":"https://x/a.jar"}]}
+			""";
+		Updater.Release r = Updater.parseRelease(json);
+		assertEquals("1.0.59", r.version());
+		assertEquals("26.3", r.minecraft());
+		assertEquals("v1.0.59 (Minecraft 26.3)", Updater.label(r.version(), r.minecraft()));
+		assertEquals("v1.0.58", Updater.labelOf(Path.of("mining-profit-calc-1.0.58.jar")));
+		assertEquals("1.0.59", Updater.versionOf(Path.of(r.fileName())));
+		assertTrue(Updater.fitsGame("26.3", "26.3"));
+		assertTrue(Updater.fitsGame("26.3", "26.3.1"));
+		assertFalse(Updater.fitsGame("26.3", "26.2"));
+		assertFalse(Updater.fitsGame("26.4.1", "26.3"));
+		// Older releases don't say their version: offered like before.
+		assertTrue(Updater.fitsGame(null, "26.3"));
+	}
+
+	@Test
 	void readsLatestRelease() {
 		String json = """
 			{"tag_name":"v1.0.23","assets":[
