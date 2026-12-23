@@ -92,7 +92,7 @@ class HistoryTest {
 		assertEquals(1400, r.coins, 1e-9);
 		assertEquals(1400, t.totalCoins, 1e-9);
 		assertEquals("✔ düzeltildi (+400)", History.status(r.check));
-		List<History.Line> lines = History.lines(r, "x", false);
+		List<History.Line> lines = History.lines(r, "x", Breakdown.Corpses.LAPIS);
 		assertTrue(lines.stream().anyMatch((l) -> l.text().contains("Düzelt ile eklendi")));
 		assertTrue(lines.stream().anyMatch((l) -> l.text().contains("Tungsten: gerçek +14, mod +10")));
 	}
@@ -187,20 +187,20 @@ class HistoryTest {
 		assertEquals("BP5 Gemstone → Mineshaft", b.tag);
 		assertEquals(3, h.tags.size());
 
-		History.Sum s = h.sum("Dwarven Metals", null, false);
+		History.Sum s = h.sum("Dwarven Metals", null, Breakdown.Corpses.LAPIS);
 		assertEquals(1500, s.coins(), 1e-9);
 		assertEquals(1_200_000, s.ms());
 		assertEquals(2, s.count());
 		assertEquals(4500, s.perHour(), 1e-6);
-		assertEquals(1700, h.sum(null, null, false).coins(), 1e-9);
-		assertEquals(0, h.sum(History.UNTAGGED, null, false).count());
+		assertEquals(1700, h.sum(null, null, Breakdown.Corpses.LAPIS).coins(), 1e-9);
+		assertEquals(0, h.sum(History.UNTAGGED, null, Breakdown.Corpses.LAPIS).count());
 
 		// The running session counts in its method's total.
 		History.Session live = t.record(4_000_000);
 		live.coins = 300;
 		live.ms = 600_000;
 		live.tag = "Dwarven Metals";
-		assertEquals(1800, h.sum("Dwarven Metals", live, false).coins(), 1e-9);
+		assertEquals(1800, h.sum("Dwarven Metals", live, Breakdown.Corpses.LAPIS).coins(), 1e-9);
 
 		h.filter = "Dwarven Metals";
 		h.liveTag = "Dwarven Metals";
@@ -215,7 +215,7 @@ class HistoryTest {
 		assertEquals(null, a.tag);
 		assertEquals(null, h.filter);
 		assertEquals(null, h.liveTag);
-		assertEquals(2, h.sum(History.UNTAGGED, null, false).count());
+		assertEquals(2, h.sum(History.UNTAGGED, null, Breakdown.Corpses.LAPIS).count());
 		assertTrue(History.matches(null, History.UNTAGGED));
 		assertTrue(!History.matches("Coal mining", History.UNTAGGED));
 	}
@@ -255,10 +255,10 @@ class HistoryTest {
 		assertEquals(a, h.newestNeedsTag());
 		a.tagAsk = false;
 		assertEquals(null, h.newestNeedsTag());
-		assertTrue(History.lines(b, "x", false).get(0).text().equals("x"));
+		assertTrue(History.lines(b, "x", Breakdown.Corpses.LAPIS).get(0).text().equals("x"));
 		b.tag = null;
 		b.tagAsk = true;
-		assertTrue(History.lines(b, "x", false).get(0).text().startsWith("⚠"));
+		assertTrue(History.lines(b, "x", Breakdown.Corpses.LAPIS).get(0).text().startsWith("⚠"));
 		History fromOld = new com.google.gson.Gson().fromJson("{\"sessions\":[{\"start\":5,\"coins\":10}]}", History.class);
 		assertEquals(null, fromOld.newestNeedsTag());
 	}

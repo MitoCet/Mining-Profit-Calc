@@ -889,7 +889,7 @@ public final class Tracker {
 		// the next one.
 		if (KEY_SAVED.matcher(line).matches()) {
 			if (corpseOpen && lastKey != null) {
-				useKey(lastKey, -1);
+				useKey(corpsePaid, lastKey, -1);
 				lastKey = null;
 			} else keySaved = true;
 			return 0;
@@ -897,13 +897,18 @@ public final class Tracker {
 		if (CORPSE_HEADER.matcher(line).find()) {
 			if (corpseOpen) closeCorpse();
 			Matcher type = CORPSE_TYPE.matcher(line);
-			String key = type.find() ? KEYS.get(type.group(1).toUpperCase(java.util.Locale.ROOT)) : null;
+			String name = type.find() ? type.group(1).toUpperCase(java.util.Locale.ROOT) : "";
+			String key = KEYS.get(name);
 			lastKey = null;
-			corpseKeyed = key != null;
+			corpsePaid = key != null ? name : null;
+			if (running() && (key != null || name.equals("LAPIS"))) {
+				sessionBreakdown.addCorpse(name, 1);
+				totalBreakdown.addCorpse(name, 1);
+			}
 			if (key != null && running()) {
 				if (keySaved) keySaved = false;
 				else {
-					useKey(key, 1);
+					useKey(name, key, 1);
 					lastKey = key;
 				}
 			}
@@ -931,29 +936,29 @@ public final class Tracker {
 		"TUNGSTEN", "TUNGSTEN_KEY", "UMBER", "UMBER_KEY", "VANGUARD", "SKELETON_KEY");
 	/** The Resourceful perk kept the key of the next corpse. */
 	private boolean keySaved;
-	/** The corpse whose loot is being read needs a key (all but Lapis), even if Resourceful kept it. */
-	private boolean corpseKeyed;
+	/** Type of the corpse whose loot is being read if it needs a key (even if Resourceful kept it), else null. */
+	private String corpsePaid;
 	/** Key of the corpse whose loot is being read (null when none was used). */
 	private String lastKey;
 
 	/**
 	 * A key was used (n = 1) or given back (n = -1). Kept apart from the earnings, valued at the
-	 * price of now: the box takes it off only while key costs are on (/kazanc anahtar).
+	 * price of now: the box takes it off only while /kazanc anahtar is on.
 	 */
-	private void useKey(String id, int n) {
+	private void useKey(String type, String id, int n) {
 		Prices.Item key = prices.get().byId(id);
 		double value = key == null ? 0 : key.value();
 		String name = key != null && key.name() != null ? key.name() : Breakdown.title(id);
-		sessionBreakdown.addKey(name, n, n * value);
-		totalBreakdown.addKey(name, n, n * value);
+		sessionBreakdown.addKey(type, name, n, n * value);
+		totalBreakdown.addKey(type, name, n, n * value);
 	}
 
 	/**
-	 * Earnings as shown. Key costs on: everything, less the keys used. Off: keyed corpse loot
-	 * (Tungsten/Umber/Vanguard) left out, so only Lapis corpses count.
+	 * Earnings as shown: without the loot of the paid corpses turned off, and less the keys of the
+	 * counted ones while those are taken off.
 	 */
-	public static double net(double coins, Breakdown bd, boolean keys) {
-		return keys ? coins - bd.keyCoins : coins - bd.total(Breakdown.KEYED);
+	public static double net(double coins, Breakdown bd, Breakdown.Corpses corpses) {
+		return coins - bd.hiddenLoot(corpses) - bd.keyCost(corpses);
 	}
 
 	private void closeCorpse() {
@@ -998,7 +1003,7 @@ public final class Tracker {
 		double coins = count * item.value();
 		if (coins > 0) {
 			String row = item.name() != null ? item.name() : name;
-			String cat = corpseKeyed ? Breakdown.KEYED : Breakdown.CORPSE;
+			String cat = corpsePaid != null ? Breakdown.paidCat(corpsePaid) : Breakdown.CORPSE;
 			note(cat, row, "", count);
 			noteCoins(cat, row, coins);
 		}

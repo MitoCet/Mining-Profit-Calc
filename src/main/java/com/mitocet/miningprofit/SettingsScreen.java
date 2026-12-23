@@ -30,6 +30,8 @@ public final class SettingsScreen extends Screen {
 	private Button size;
 	private Button tab;
 	private Button stopped;
+	/** One per Breakdown.PAID. */
+	private final Button[] paidCorpses = new Button[Breakdown.PAID.size()];
 	private Button keyCost;
 	private Button sackMsg;
 	private Button autoFix;
@@ -115,7 +117,7 @@ public final class SettingsScreen extends Screen {
 		stopped = add(1, 2, Component.empty(), "Session durmuşken kutu görünsün mü (/kazanc goster, /kazanc gizle).",
 			(b) -> run(mod.config.showStopped ? "gizle" : "goster"));
 		keyCost = add(1, 3, Component.empty(),
-			"Kapalı: sadece Lapis corpse loot'u sayılır. Açık: bütün corpse'lar sayılır, kullanılan anahtarlar düşülür. Geriye dönük (/kazanc anahtar).",
+			"Paralı corpse'larda kullanılan anahtarların fiyatı kazançtan düşülsün mü (/kazanc anahtar). Sadece aşağıda açık olan türlerin anahtarı. Geriye dönük.",
 			(b) -> run("anahtar"));
 		autoFix = add(1, 4, Component.empty(),
 			"Açıkken sack kontrolünde bulunan eksikler kendiliğinden eklenir (geçmiş menüsündeki ile aynı).",
@@ -159,6 +161,15 @@ public final class SettingsScreen extends Screen {
 		add(colX[1] + half + 4, shaftY, colW - half - 4, Component.literal("Ayarları yaz"),
 			"Her gemstone için en az kaç Lapis corpse gerektiğini sohbete yazar (/kazanc mineshaft liste).",
 			(b) -> runInChat("mineshaft liste"));
+
+		// Paid corpses, one button per type (Mito, 2026-12-23).
+		for (int i = 0; i < paidCorpses.length; i++) {
+			String type = Breakdown.PAID.get(i);
+			paidCorpses[i] = add(colX[i], corpseTop(), colW, Component.empty(),
+				Breakdown.title(type) + " corpse loot'u kazanca sayılsın mı (/kazanc corpse " + type.toLowerCase(java.util.Locale.ROOT)
+					+ "). Kapalıysa loot'u da anahtarı da sayılmaz. Geriye dönük; türü bilinmeyen eski loot sadece üçü de açıkken sayılır.",
+				(b) -> run("corpse " + type.toLowerCase(java.util.Locale.ROOT)));
+		}
 
 		// API and other.
 		keyBox = new EditBox(font, colX[2], top + 10, colW, 16, Component.literal("API anahtarı"));
@@ -206,8 +217,18 @@ public final class SettingsScreen extends Screen {
 		return forgeTop() + 2 * ROW + FORGE_HEAD;
 	}
 
+	/** Paid corpse types, under their own heading below the mineshaft buttons. */
+	private int corpseTop() {
+		return shaftTop() + ROW + FORGE_HEAD;
+	}
+
 	private static Component onOff(String name, boolean on) {
 		return Component.literal(name + ": " + (on ? "§aAçık" : "Kapalı"));
+	}
+
+	/** "Anahtarı düş" button, also in the history menu; no state while paid corpses do not count. */
+	static Component keyCostText(Config c) {
+		return c.paidCorpses().isEmpty() ? Component.literal("Anahtarı düş: —") : onOff("Anahtarı düş", c.keyCost);
 	}
 
 	/** Labels and active states from the settings as they are now (commands change them). */
@@ -227,7 +248,12 @@ public final class SettingsScreen extends Screen {
 		size.setMessage(Component.literal("Kutu: " + (mod.config.big ? "Büyük" : "Küçük")));
 		tab.setMessage(Component.literal("Sekme: " + (mod.config.sessionTab ? "Session" : "Toplam")));
 		stopped.setMessage(Component.literal("Durmuşken kutu: " + (mod.config.showStopped ? "Görünür" : "Gizli")));
-		keyCost.setMessage(onOff("Anahtarlı corpse", mod.config.keyCost));
+		for (int i = 0; i < paidCorpses.length; i++) {
+			String type = Breakdown.PAID.get(i);
+			paidCorpses[i].setMessage(onOff(Breakdown.title(type) + " corpse", mod.config.paidCorpses().contains(type)));
+		}
+		keyCost.setMessage(keyCostText(mod.config));
+		keyCost.active = !mod.config.paidCorpses().isEmpty();
 		autoFix.setMessage(onOff("Oto düzelt", mod.config.autoFix));
 		idle.setMessage(Component.literal(mod.config.idleSeconds > 0 ? "Boşta durma: " + mod.config.idleSeconds + " sn" : "Boşta durma: yok"));
 		idle.active = false;
@@ -252,8 +278,8 @@ public final class SettingsScreen extends Screen {
 		super.extractRenderState(g, mouseX, mouseY, a);
 		long now = System.currentTimeMillis();
 		g.centeredText(font, title, width / 2, 8, History.HEAD);
-		double s = Tracker.net(mod.tracker.sessionCoins, mod.tracker.sessionBreakdown, mod.config.keyCost);
-		double t = Tracker.net(mod.tracker.totalCoins, mod.tracker.totalBreakdown, mod.config.keyCost);
+		double s = Tracker.net(mod.tracker.sessionCoins, mod.tracker.sessionBreakdown, mod.config.corpses());
+		double t = Tracker.net(mod.tracker.totalCoins, mod.tracker.totalBreakdown, mod.config.corpses());
 		long sms = mod.tracker.sessionMs(now);
 		String state = mod.tracker.running() ? (mod.tracker.idle(now) ? "§7(boşta)" : "§a(sayıyor)") : "§7(durdu)";
 		g.centeredText(font, Component.literal("Session: §e" + Format.coins(s) + "§r · §e" + Format.coins(Tracker.perHour(s, sms))
@@ -263,6 +289,7 @@ public final class SettingsScreen extends Screen {
 		g.text(font, "API ve diğer", colX[2] + 2, top - 11, History.HEAD, true);
 		g.text(font, "Forge planı", colX[0] + 2, forgeTop() - 11, History.HEAD, true);
 		g.text(font, "Mineshaft", colX[0] + 2, shaftTop() - 11, History.HEAD, true);
+		g.text(font, "Paralı corpse loot'u", colX[0] + 2, corpseTop() - 11, History.HEAD, true);
 		g.text(font, mod.hasApiKey() ? "API anahtarı: §akayıtlı" : "API anahtarı: §7yok", colX[2] + 2, top, History.TEXT, true);
 	}
 }

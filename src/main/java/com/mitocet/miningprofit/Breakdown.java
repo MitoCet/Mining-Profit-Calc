@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * What was earned from what, for the big box: categories (Gemstone, Dwarven Metal…), and in each
@@ -23,10 +24,39 @@ public final class Breakdown {
 	/** Classic ores (Coal, Iron, Gold, Diamond, Lapis, Redstone, Emerald, Quartz, Obsidian). */
 	public static final String ORE = "Ore";
 	/**
-	 * Loot of corpses that need a key (Tungsten/Umber/Vanguard), kept apart from Lapis loot: it
-	 * only counts while key costs are on (/kazanc anahtar), and then shows under Corpse Loot.
+	 * Loot of corpses that need a key, saved before the corpse type was kept (until v1.0.60): it
+	 * cannot be told apart, so it counts only while all paid corpses count (/kazanc corpse), and
+	 * then shows under Corpse Loot.
 	 */
 	public static final String KEYED = "Corpse Loot (anahtarlı)";
+	/** Corpses that need a key, as their chat header names them (Lapis needs none). */
+	public static final List<String> PAID = List.of("TUNGSTEN", "UMBER", "VANGUARD");
+
+	/** Category of the loot of a paid corpse type; shows under Corpse Loot while that type counts. */
+	public static String paidCat(String type) {
+		return "Corpse Loot (" + title(type) + ")";
+	}
+
+	/**
+	 * Which paid corpses count (/kazanc corpse, a type each) and whether the keys of those are
+	 * taken off (/kazanc anahtar). Keys of corpses that do not count are never taken off. Mito, 2026-12-23.
+	 */
+	public record Corpses(Set<String> paid, boolean keys) {
+		public static final Corpses LAPIS = new Corpses(Set.of(), false);
+		public static final Corpses ALL = new Corpses(Set.copyOf(PAID), false);
+		public static final Corpses ALL_LESS_KEYS = new Corpses(Set.copyOf(PAID), true);
+
+		boolean all() {
+			return paid.containsAll(PAID);
+		}
+
+		/** Whether a category counts: all but the loot of paid corpses that are turned off. */
+		boolean counts(String cat) {
+			if (cat.equals(KEYED)) return all();
+			for (String type : PAID) if (cat.equals(paidCat(type))) return paid.contains(type);
+			return true;
+		}
+	}
 
 	/** Order of the kinds inside a row: raw first, then Enchanted; gem tiers low to high. */
 	private static final List<String> UNIT_ORDER = List.of("", "Block", "Enchanted", "Enchanted Block", "Rough", "Flawed", "Fine", "Flawless");
@@ -40,11 +70,18 @@ public final class Breakdown {
 	/** Corpse keys used (name -> count) and what they were worth when used. */
 	public Map<String, Double> keys = new HashMap<>();
 	public double keyCoins;
+	/** The same keys per corpse type (part of keys and keyCoins; what is missing here was saved before types were kept). */
+	public Map<String, Row> paidKeys = new HashMap<>();
+
+	/** Corpses looted per type (LAPIS, TUNGSTEN…), kept since the type is (after v1.0.60). */
+	public Map<String, Double> corpses = new HashMap<>();
 
 	public void clear() {
 		cats.clear();
 		keys = new HashMap<>();
 		keyCoins = 0;
+		paidKeys = new HashMap<>();
+		corpses = new HashMap<>();
 	}
 
 	/** A separate copy (a saved session keeps what it earned from, apart from the live one). */
@@ -80,13 +117,95 @@ public final class Breakdown {
 			else keys.remove(k);
 		});
 		keyCoins = Math.max(0, keyCoins + sign * o.keyCoins);
+		if (o.corpses != null) o.corpses.forEach((type, n) -> addCorpse(type, sign * n));
+		if (o.paidKeys != null) o.paidKeys.forEach((type, r) -> r.counts.forEach((k, n) -> addPaidKey(type, k, sign * n, 0)));
+		if (o.paidKeys != null) o.paidKeys.forEach((type, r) -> addPaidKey(type, null, 0, sign * r.coins));
 	}
 
-	public void addKey(String name, int n, double coins) {
+	/** A key used on a corpse of this type (n = 1), or given back (n = -1, coins negative). */
+	public void addKey(String type, String name, int n, double coins) {
+		addPaidKey(type, name, n, coins);
 		if (keys == null) keys = new HashMap<>();
 		keys.merge(name, (double) n, Double::sum);
 		if (keys.get(name) <= 0) keys.remove(name);
 		keyCoins = Math.max(0, keyCoins + coins);
+	}
+
+	/** A corpse of this type was looted. */
+	public void addCorpse(String type, double n) {
+		if (corpses == null) corpses = new HashMap<>();
+		if (corpses.merge(type, n, Double::sum) <= 1e-9) corpses.remove(type);
+	}
+
+	private void addPaidKey(String type, String name, double n, double coins) {
+		if (paidKeys == null) paidKeys = new HashMap<>();
+		Row r = paidKeys.computeIfAbsent(type, (k) -> new Row());
+		if (name != null && r.counts.merge(name, n, Double::sum) <= 1e-9) r.counts.remove(name);
+		r.coins = Math.max(0, r.coins + coins);
+		if (r.counts.isEmpty() && r.coins <= 1e-9) paidKeys.remove(type);
+	}
+
+	/**
+	 * Corpse Loot of one corpse type (Mito, 2026-12-23): its loot rows and the keys taken off.
+	 * {@code cat} is the category it is kept under; {@code opened} is 0 for loot saved before.
+	 */
+	public record CorpseGroup(String cat, String name, double opened, Breakdown loot) {
+		public double coins() {
+			return loot.total(CORPSE) - loot.keyCoins;
+		}
+
+		/** "Vanguard (2 corpse)". */
+		public String title() {
+			return opened > 0 ? name + " (" + Format.count(opened) + " corpse)" : name;
+		}
+	}
+
+	/** What counts of Corpse Loot, one group per corpse type: Lapis, then the paid ones, then old loot without a type. */
+	public List<CorpseGroup> corpseGroups(Corpses corpses) {
+		List<CorpseGroup> out = new ArrayList<>();
+		group(out, corpses, CORPSE, "LAPIS", "Lapis");
+		for (String type : PAID) group(out, corpses, paidCat(type), type, title(type));
+		group(out, corpses, KEYED, null, "Türü bilinmeyen (eski)");
+		return out;
+	}
+
+	private void group(List<CorpseGroup> out, Corpses corpses, String cat, String type, String name) {
+		if (!corpses.counts(cat)) return;
+		Breakdown g = new Breakdown();
+		if (cats.containsKey(cat)) g.cats.put(CORPSE, cats.get(cat));
+		if (corpses.keys() && cat.equals(KEYED)) {
+			// Keys saved before the type was kept: all keys less the ones with a type.
+			g.keys = keys();
+			g.keyCoins = keyCoins;
+			if (paidKeys != null) for (Row r : paidKeys.values()) {
+				r.counts.forEach((k, n) -> {
+					if (g.keys.merge(k, -n, Double::sum) <= 1e-9) g.keys.remove(k);
+				});
+				g.keyCoins = Math.max(0, g.keyCoins - r.coins);
+			}
+			if (g.keys.isEmpty()) g.keyCoins = 0;
+		} else if (corpses.keys() && type != null && paidKeys != null && paidKeys.containsKey(type)) {
+			g.keys = new HashMap<>(paidKeys.get(type).counts);
+			g.keyCoins = paidKeys.get(type).coins;
+		}
+		if (g.total(CORPSE) <= 0 && g.keys.isEmpty()) return;
+		out.add(new CorpseGroup(cat, name, type == null || this.corpses == null ? 0 : this.corpses.getOrDefault(type, 0.0), g));
+	}
+
+	/** Coins of the loot of paid corpses that do not count. */
+	public double hiddenLoot(Corpses corpses) {
+		double t = 0;
+		for (String cat : cats.keySet()) if (!corpses.counts(cat)) t += total(cat);
+		return t;
+	}
+
+	/** What the keys taken off were worth: only those of the corpse types that count. */
+	public double keyCost(Corpses corpses) {
+		if (!corpses.keys()) return 0;
+		if (corpses.all()) return keyCoins;
+		double t = 0;
+		if (paidKeys != null) for (String type : corpses.paid()) if (paidKeys.containsKey(type)) t += paidKeys.get(type).coins;
+		return t;
 	}
 
 	/** "Anahtar: 2 Tungsten Key, 1 Umber Key · -8,4M" or null when no key was used. */
@@ -116,16 +235,21 @@ public final class Breakdown {
 	}
 
 	/**
-	 * What the box shows: with key costs on, keyed corpse loot joins Corpse Loot; with them off
-	 * it is left out (only Lapis corpses count then).
+	 * What the box shows: loot of the paid corpses that count joins Corpse Loot, the rest is
+	 * left out; the keys only show when they are taken off.
 	 */
-	public Breakdown view(boolean keys) {
+	public Breakdown view(Corpses corpses) {
 		Breakdown v = new Breakdown();
-		v.keys = keys ? keys() : new HashMap<>();
-		v.keyCoins = keys ? keyCoins : 0;
+		v.keyCoins = keyCost(corpses);
+		if (corpses.keys() && corpses.all()) v.keys = keys();
+		else if (corpses.keys() && paidKeys != null) {
+			for (String type : corpses.paid()) {
+				if (paidKeys.containsKey(type)) paidKeys.get(type).counts.forEach((k, n) -> v.keys.merge(k, n, Double::sum));
+			}
+		}
 		for (Map.Entry<String, Map<String, Row>> c : cats.entrySet()) {
-			if (c.getKey().equals(KEYED) && !keys) continue;
-			String cat = c.getKey().equals(KEYED) ? CORPSE : c.getKey();
+			if (!corpses.counts(c.getKey())) continue;
+			String cat = c.getKey().startsWith(CORPSE) ? CORPSE : c.getKey();
 			for (Map.Entry<String, Row> r : c.getValue().entrySet()) {
 				Row to = v.row(cat, r.getKey());
 				to.coins += r.getValue().coins;

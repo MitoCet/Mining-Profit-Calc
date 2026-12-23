@@ -53,7 +53,7 @@ public final class HistoryScreen extends Screen {
 	private int detailW;
 	private int top;
 	private int bottom;
-	/** The list ends higher: the Anahtar and Oto düzelt buttons sit under it. */
+	/** The list ends higher: the Paralı corpse, Anahtar and Oto düzelt buttons sit under it. */
 	private int listBottom;
 
 	public HistoryScreen(MiningProfitClient mod) {
@@ -78,7 +78,7 @@ public final class HistoryScreen extends Screen {
 		detailW = width - detailX - 10;
 		top = 32;
 		bottom = height - 32;
-		listBottom = height - 80;
+		listBottom = height - 114;
 		listTop = top + 24;
 		int y = height - 26;
 		// Mining method filter (Mito, 2026-11-29): only that tag's sessions, with their total and per hour.
@@ -94,12 +94,25 @@ public final class HistoryScreen extends Screen {
 		}).pos(listX + listW - fiestaW(), top).size(fiestaW(), 20).build());
 		fiestaButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
 			"Var: sadece Mining Fiesta sırasında geçen sessionlar (süresinin en az yarısı). Yok: Fiesta'sız olanlar. Üstte onların toplamı ve saatliği yazar.")));
-		// Same setting as /kazanc anahtar; the list and details are drawn with it every frame,
+		// Same settings as /kazanc corpse and /kazanc anahtar; the list and details are drawn with it every frame,
 		// so the totals change at once (retroactive).
-		keyCostButton = addRenderableWidget(Button.builder(keyCostText(), (b) -> {
+		int third = (listW - 4) / 3;
+		for (int i = 0; i < Breakdown.PAID.size(); i++) {
+			String type = Breakdown.PAID.get(i);
+			Button p = addRenderableWidget(Button.builder(paidCorpseText(type), (b) -> {
+				mod.menuTogglePaidCorpse(type);
+				b.setMessage(paidCorpseText(type));
+				keyCostButton.setMessage(SettingsScreen.keyCostText(mod.config));
+				keyCostButton.active = !mod.config.paidCorpses().isEmpty();
+			}).pos(listX + i * (third + 2), height - 98).size(third, 20).build());
+			p.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+				Breakdown.title(type) + " corpse loot'u kazanca sayılsın mı. Yeşil: sayılıyor, gri: ne loot'u ne anahtarı sayılıyor. Bütün sessionlar ve Toplam için; türü bilinmeyen eski loot sadece üçü de açıkken sayılır.")));
+		}
+		keyCostButton = addRenderableWidget(Button.builder(SettingsScreen.keyCostText(mod.config), (b) -> {
 			mod.menuToggleKeyCost();
-			b.setMessage(keyCostText());
+			b.setMessage(SettingsScreen.keyCostText(mod.config));
 		}).pos(listX, height - 74).size(listW, 20).build());
+		keyCostButton.active = !mod.config.paidCorpses().isEmpty();
 		autoFixButton = addRenderableWidget(Button.builder(autoFixText(), (b) -> {
 			mod.menuToggleAutoFix();
 			b.setMessage(autoFixText());
@@ -145,8 +158,9 @@ public final class HistoryScreen extends Screen {
 		return Component.literal("Fiesta: " + (f == null ? "Hepsi" : f.equals(History.FIESTA_YES) ? "§6Var" : "§7Yok"));
 	}
 
-	private Component keyCostText() {
-		return Component.literal("Anahtarlı corpse: " + (mod.config.keyCost ? "§aAçık" : "Kapalı"));
+	/** Green while its loot counts, grey while not (the buttons are too narrow for more). */
+	private Component paidCorpseText(String type) {
+		return Component.literal((mod.config.paidCorpses().contains(type) ? "§a" : "§7") + Breakdown.title(type));
 	}
 
 	private Component autoFixText() {
@@ -156,7 +170,7 @@ public final class HistoryScreen extends Screen {
 	private Screen confirmAllScreen() {
 		long now = System.currentTimeMillis();
 		int n = mod.history().sessions.size();
-		double total = Tracker.net(mod.tracker.totalCoins, mod.tracker.totalBreakdown, mod.config.keyCost);
+		double total = Tracker.net(mod.tracker.totalCoins, mod.tracker.totalBreakdown, mod.config.corpses());
 		return new ConfirmScreen((yes) -> {
 			if (yes) mod.menuDeleteAll();
 			Minecraft.getInstance().gui.setScreen(this);
@@ -166,8 +180,8 @@ public final class HistoryScreen extends Screen {
 	}
 
 	private Screen confirmDelete(History.Session s) {
-		double coins = Tracker.net(s.coins, s.breakdown, mod.config.keyCost);
-		double total = Tracker.net(mod.tracker.totalCoins, mod.tracker.totalBreakdown, mod.config.keyCost);
+		double coins = Tracker.net(s.coins, s.breakdown, mod.config.corpses());
+		double total = Tracker.net(mod.tracker.totalCoins, mod.tracker.totalBreakdown, mod.config.corpses());
 		return new ConfirmScreen((yes) -> {
 			if (yes) {
 				mod.menuDelete(s);
@@ -221,7 +235,7 @@ public final class HistoryScreen extends Screen {
 
 		super.extractRenderState(g, mouseX, mouseY, a);
 
-		double total = Tracker.net(mod.tracker.totalCoins, mod.tracker.totalBreakdown, mod.config.keyCost);
+		double total = Tracker.net(mod.tracker.totalCoins, mod.tracker.totalBreakdown, mod.config.corpses());
 		g.centeredText(font, title, width / 2, 8, History.HEAD);
 		long totalMs = mod.tracker.totalMs(now);
 		// Overall hourly profit: Toplam coins over Toplam active time (same as the HUD's Toplam tab).
@@ -233,7 +247,7 @@ public final class HistoryScreen extends Screen {
 				width / 2, 19, History.MUTED);
 		} else {
 			// Only this method / Fiesta or not: those sessions (the running one too if it passes) added up.
-			History.Sum sum = mod.history().sum(filter, fiesta, mod.hasLiveSession(now) ? mod.liveRecord(now) : null, mod.config.keyCost);
+			History.Sum sum = mod.history().sum(filter, fiesta, mod.hasLiveSession(now) ? mod.liveRecord(now) : null, mod.config.corpses());
 			String name = filter == null ? "" : filter.equals(History.UNTAGGED) ? "§7Etiketsiz" : "§d" + filter;
 			if (fiesta != null) name += (name.isEmpty() ? "" : "§7 + ") + (fiesta.equals(History.FIESTA_YES) ? "§6Fiesta'lı" : "§7Fiesta'sız");
 			g.centeredText(font, Component.literal(name + "§7: "
@@ -241,6 +255,8 @@ public final class HistoryScreen extends Screen {
 				+ sum.count() + " session  §8(Hepsi: " + Format.coins(total) + " · " + Format.coins(Tracker.perHour(total, totalMs)) + "/sa)"),
 				width / 2, 19, History.MUTED);
 		}
+
+		g.text(font, "Sayılan paralı corpse'lar:", listX + 2, height - 109, History.MUTED, true);
 
 		// List.
 		box(g, listX, listTop, listW, listBottom - listTop);
@@ -253,7 +269,7 @@ public final class HistoryScreen extends Screen {
 			int y = listTop + 2 + (i - first) * ROW;
 			if (id(s) == chosen) g.fill(listX + 2, y, listX + listW - 2, y + ROW - 1, SELECTED);
 			History.Session r = s == null ? mod.liveRecord(now) : s;
-			double coins = Tracker.net(r.coins, r.breakdown, mod.config.keyCost);
+			double coins = Tracker.net(r.coins, r.breakdown, mod.config.corpses());
 			String name = s == null ? (mod.tracker.running() ? "Şu anki session" : "Şu anki (durdu)") : History.date(s.start);
 			String value = Format.coins(coins);
 			int valueX = listX + listW - 6 - font.width(value);
@@ -288,7 +304,7 @@ public final class HistoryScreen extends Screen {
 		String head = live ? "Şu anki session · " + Format.time(sel.ms)
 			: History.date(sel.start) + " – " + History.clock(sel.end) + " · " + Format.time(sel.ms);
 		if (sel.check != null) sel.check.fillFamilies(mod.prices());
-		List<History.Line> lines = History.lines(sel, head, mod.config.keyCost);
+		List<History.Line> lines = History.lines(sel, head, mod.config.corpses());
 		int fits = (bottom - top - 8) / LINE;
 		detailScroll = Math.max(0, Math.min(detailScroll, Math.max(0, lines.size() - fits)));
 		int start = (int) detailScroll;

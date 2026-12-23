@@ -99,9 +99,9 @@ class FiestaTest {
 		b.start = 2; b.ms = 3_600_000; b.coins = 50; b.fiestaMs = 0;
 		h.sessions.add(a);
 		h.sessions.add(b);
-		assertEquals(100, h.sum(null, History.FIESTA_YES, null, false).coins(), 0.01);
-		assertEquals(50, h.sum(null, History.FIESTA_NO, null, false).coins(), 0.01);
-		assertEquals(150, h.sum(null, null, null, false).coins(), 0.01);
+		assertEquals(100, h.sum(null, History.FIESTA_YES, null, Breakdown.Corpses.LAPIS).coins(), 0.01);
+		assertEquals(50, h.sum(null, History.FIESTA_NO, null, Breakdown.Corpses.LAPIS).coins(), 0.01);
+		assertEquals(150, h.sum(null, null, null, Breakdown.Corpses.LAPIS).coins(), 0.01);
 		h.nextFiestaFilter();
 		assertEquals(History.FIESTA_YES, h.activeFiestaFilter());
 		h.nextFiestaFilter();
