@@ -117,6 +117,45 @@ class RngMeterTest {
 		assertEquals(7, s.pity);
 	}
 
+	private static final long HOUR = 3_600_000;
+
+	private static com.google.gson.JsonObject member(String onyx, int lapis) {
+		return com.google.gson.JsonParser.parseString("{'skill_tree':{'nodes':{'mining':{'gifts_from_the_departed':40}}},'player_data':{'perks':{'resourceful':3}},"
+			+ "'mining_core':{'crystals':{'onyx_crystal':{'state':'" + onyx + "'},'opal_crystal':{'state':'FOUND'}}},"
+			+ "'glacite_player_data':{'corpses_looted':{'lapis':" + lapis + ",'umber':12,'tungsten':11,'vanguard':1}}}").getAsJsonObject();
+	}
+
+	@Test
+	void profileFillsPerksCrystalsAndMilestone() {
+		assertTrue(meter.onProfile(member("NOT_FOUND", 120), HOUR));
+		assertEquals("ok\nmilestone=4\nmilestoneAt=3600000\ncrystalAQUAMARINE=0\ncrystalAQUAMARINEAt=3600000\ncrystalCITRINE=0\ncrystalCITRINEAt=3600000"
+			+ "\ncrystalONYX=0\ncrystalONYXAt=3600000\ncrystalOPAL=1\ncrystalOPALAt=3600000\ncrystalPERIDOT=0\ncrystalPERIDOTAt=3600000"
+			+ "\ngift=40\ngiftAt=3600000\nresourceful=3\nresourcefulAt=3600000", meter.answer());
+		assertFalse(meter.onProfile(member("NOT_FOUND", 40), 2 * HOUR)); // same again; a milestone is never lost
+		assertEquals(4, s.milestone);
+		assertFalse(meter.onProfile(new com.google.gson.JsonObject(), 3 * HOUR)); // API settings off
+	}
+
+	@Test
+	void crystalFromCorpseBeforeTheProfileKnows() {
+		meter.onProfile(member("NOT_FOUND", 120), HOUR);
+		corpse("LAPIS", 2 * HOUR, "Onyx Crystal", "Umber Key");
+		assertEquals(1, s.facts.get("crystalONYX"));
+		meter.onProfile(member("NOT_FOUND", 120), 2 * HOUR + 60_000);
+		assertEquals(1, s.facts.get("crystalONYX"));
+		meter.onProfile(member("NOT_FOUND", 120), 3 * HOUR); // used up in a Perfect gemstone
+		assertEquals(0, s.facts.get("crystalONYX"));
+	}
+
+	@Test
+	void omeletteFromDrillLore() {
+		assertFalse(meter.onInventory(List.of(), 1));
+		assertTrue(meter.onInventory(List.of(item("Divan's Drill", "Blue Cheese Goblin Omelette Part", "Adds +1 Level", "MYTHIC DRILL")), 2));
+		assertFalse(meter.onInventory(List.of(), 3)); // drill put away: keep
+		assertTrue(meter.onInventory(List.of(item("Titanium Drill DR-X655", "a LEGENDARY DRILL a")), 4));
+		assertEquals(0, s.facts.get("omelette"));
+	}
+
 	@Test
 	void lookingAtARightValueStillCountsAsChecked() {
 		menu(5_000, "", 10);

@@ -1,8 +1,12 @@
 package com.mitocet.miningprofit;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -15,6 +19,11 @@ import java.util.regex.Pattern;
  * Rules from the wiki (hypixelskyblock.minecraft.wiki, RNG_Meters and Frozen_Corpses): the selected drop takes its
  * needed XP off a full meter, or sets a meter that was not full back to 0; other drops leave it alone. The corpse
  * message says nothing about XP (seen in Mito's log), so it is counted from the corpse type.
+ *
+ * The tab's other fields fill themselves too (Mito: everything automatic), see {@link #facts}: crystals already owned,
+ * Gifts from the Departed, Resourceful and the milestone from the profile the mod fetches anyway for its sack check
+ * (field names as in skyblock-pv and zikeji/node-hypixel), a crystal also from the corpse that gave it, the Blue
+ * Cheese Goblin Omelette from the drill's lore.
  */
 public final class RngMeter {
 	private static final Map<String, Integer> CORPSE_XP = Map.of("LAPIS", 500, "UMBER", 2500, "TUNGSTEN", 2500, "VANGUARD", 25_000);
@@ -42,6 +51,11 @@ public final class RngMeter {
 	private static final Pattern PROGRESS = Pattern.compile("([\\d,.]+)([kK]?)/([\\d,.]+)([kK]?)$");
 	private static final List<String> ROMAN = List.of("I", "II", "III", "IV", "V", "VI", "VII");
 	private static final long LOOT_MS = 3_000;
+	/** Hypixel saves profiles late: for this long a crystal seen in a corpse counts more than the profile. */
+	private static final long PROFILE_LATE_MS = 10 * 60_000;
+	private static final List<String> CRYSTALS = List.of("AQUAMARINE", "CITRINE", "ONYX", "OPAL", "PERIDOT");
+	/** Corpses each milestone needs: Lapis, Umber, Tungsten, Vanguard. */
+	private static final int[][] MILESTONES = {{10, 0, 0, 0}, {25, 1, 1, 0}, {50, 5, 5, 0}, {100, 10, 10, 1}, {250, 25, 25, 5}, {500, 50, 50, 10}, {1000, 100, 100, 20}};
 
 	/** What is saved. */
 	public static final class State {
@@ -58,6 +72,9 @@ public final class RngMeter {
 		/** Value at the last look, and XP (without the attribute) of the corpses since; seen = null when a drop came between. */
 		public Long seen;
 		public long since;
+		/** gift, resourceful, omelette (0/1), crystalONYX… (0/1), and when each last changed. */
+		public Map<String, Integer> facts = new TreeMap<>();
+		public Map<String, Long> factsAt = new TreeMap<>();
 	}
 
 	/** One item of a menu: its name and lore lines, without colour codes. */
@@ -71,6 +88,7 @@ public final class RngMeter {
 	private long lootUntil;
 	private long before;
 	private long gain;
+	private boolean dropSeen;
 
 	public RngMeter(State state) {
 		s = state;
@@ -96,14 +114,15 @@ public final class RngMeter {
 		if (RESET.matcher(line).matches()) return select("", now);
 		Matcher head = HEADER.matcher(line);
 		if (head.matches()) {
-			if (s.xp == null) return false;
+			lootUntil = now + LOOT_MS;
+			if (s.xp == null) return false; // nothing to count from
 			int base = CORPSE_XP.get(head.group(1));
 			before = s.xp;
 			gain = Math.round(base * (100 + (s.pity == null ? 0 : s.pity)) / 100.0);
 			s.xp = before + gain;
 			s.since += base;
 			s.xpAt = now;
-			lootUntil = now + LOOT_MS;
+			dropSeen = false;
 			return true;
 		}
 		if (now > lootUntil) return false;
@@ -111,13 +130,18 @@ public final class RngMeter {
 			lootUntil = 0;
 			return false;
 		}
-		if (s.drop == null || s.drop.isEmpty() || !key(line).equals(s.drop)) return false;
+		String item = key(line);
+		boolean crystal = false;
+		for (String c : CRYSTALS) {
+			if (item.equals(c.toLowerCase(Locale.ROOT) + "crystal")) crystal = fact("crystal" + c, 1, now);
+		}
+		if (s.xp == null || dropSeen || s.drop == null || s.drop.isEmpty() || !item.equals(s.drop)) return crystal;
 		// The selected drop came: a full meter pays for it, else it starts again. Only once per corpse.
 		Long need = NEED.get(s.drop);
 		s.xp = (need != null && before >= need ? before - need : 0) + gain;
 		s.seen = null;
 		s.xpAt = now;
-		lootUntil = 0;
+		dropSeen = true;
 		return true;
 	}
 
@@ -194,6 +218,75 @@ public final class RngMeter {
 		return changed;
 	}
 
+	/** Takes over a value if it changed. */
+	private boolean fact(String name, int value, long now) {
+		if (Integer.valueOf(value).equals(s.facts.get(name))) return false;
+		s.facts.put(name, value);
+		s.factsAt.put(name, now);
+		return true;
+	}
+
+	/** Lore of the drills in the inventory: is a Blue Cheese Goblin Omelette in one of them. */
+	public boolean onInventory(List<Item> items, long now) {
+		boolean drill = false, omelette = false;
+		for (Item item : items) {
+			for (String l : item.lore) {
+				String line = l.trim();
+				if (line.endsWith(" DRILL") || line.contains(" DRILL ")) drill = true;
+				if (line.startsWith("Blue Cheese Goblin Omelette Part")) omelette = drill = true;
+			}
+		}
+		return drill && fact("omelette", omelette ? 1 : 0, now);
+	}
+
+	/** The player's member object of a profile answer. */
+	public boolean onProfile(JsonObject member, long now) {
+		boolean changed = false;
+		JsonObject core = obj(member, "mining_core");
+		JsonObject nodes = obj(obj(member, "skill_tree"), "nodes");
+		nodes = nodes != null ? obj(nodes, "mining") : obj(core, "nodes");
+		if (nodes != null) changed |= fact("gift", number(nodes, "gifts_from_the_departed"), now);
+		JsonObject perks = obj(obj(member, "player_data"), "perks");
+		if (perks != null) changed |= fact("resourceful", number(perks, "resourceful"), now);
+		JsonObject crystals = obj(core, "crystals");
+		if (crystals != null) {
+			for (String c : CRYSTALS) {
+				JsonObject o = obj(crystals, c.toLowerCase(Locale.ROOT) + "_crystal");
+				String state = o == null || !o.has("state") ? "NOT_FOUND" : o.get("state").getAsString();
+				if (now - s.factsAt.getOrDefault("crystal" + c, 0L) < PROFILE_LATE_MS) continue;
+				changed |= fact("crystal" + c, state.equals("NOT_FOUND") ? 0 : 1, now);
+			}
+		}
+		JsonObject looted = obj(obj(member, "glacite_player_data"), "corpses_looted");
+		if (looted != null) {
+			int[] have = {number(looted, "lapis"), number(looted, "umber"), number(looted, "tungsten"), number(looted, "vanguard")};
+			int n = 0;
+			for (int i = 0; i < MILESTONES.length; i++) {
+				boolean all = true;
+				for (int k = 0; k < have.length; k++) all &= have[k] >= MILESTONES[i][k];
+				if (all) n = i + 1;
+			}
+			// Milestones are never lost; the menu may already have shown a newer one.
+			if (s.milestone == null || n > s.milestone) {
+				s.milestone = n;
+				s.milestoneAt = now;
+				changed = true;
+			}
+		}
+		return changed;
+	}
+
+	private static JsonObject obj(JsonObject o, String name) {
+		JsonElement e = o == null ? null : o.get(name);
+		return e != null && e.isJsonObject() ? e.getAsJsonObject() : null;
+	}
+
+	/** A missing perk or count is 0. */
+	private static int number(JsonObject o, String name) {
+		JsonElement e = o.get(name);
+		return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber() ? e.getAsInt() : 0;
+	}
+
 	/** What the site gets: "ok", then name=value lines with the time of each (only what is known). */
 	public String answer() {
 		StringBuilder b = new StringBuilder("ok");
@@ -201,6 +294,7 @@ public final class RngMeter {
 		if (s.pity != null) b.append("\npity=").append(s.pity);
 		if (s.drop != null) b.append("\ndrop=").append(s.drop).append("\ndropAt=").append(s.dropAt);
 		if (s.milestone != null) b.append("\nmilestone=").append(s.milestone).append("\nmilestoneAt=").append(s.milestoneAt);
+		s.facts.forEach((name, v) -> b.append('\n').append(name).append('=').append(v).append('\n').append(name).append("At=").append(s.factsAt.getOrDefault(name, 0L)));
 		return b.toString();
 	}
 
