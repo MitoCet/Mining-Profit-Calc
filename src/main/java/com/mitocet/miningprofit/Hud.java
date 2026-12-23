@@ -91,11 +91,22 @@ public final class Hud {
 				boolean keys = cat.equals(Breakdown.CORPSE) && bd.keyText() != null;
 				double total = bd.total(cat) - (keys ? bd.keyCoins : 0);
 				lines.add(new Line((open ? "▼ " : "▶ ") + cat + " · " + Format.coins(total), HEAD, cat));
-				if (open) {
+				if (open && cat.equals(Breakdown.CORPSE)) {
+					// Corpse Loot opens into corpse types, each opened with its own click.
+					for (Breakdown.CorpseGroup c : raw.corpseGroups(cfg.corpses())) {
+						String key = "corpse:" + c.cat();
+						boolean typeOpen = cfg.open.contains(key);
+						lines.add(new Line("  " + (typeOpen ? "▼ " : "▶ ") + c.title() + " · " + Format.coins(c.coins()), HEAD, key));
+						if (!typeOpen) continue;
+						for (Map.Entry<String, Breakdown.Row> r : c.loot().rows(Breakdown.CORPSE)) {
+							lines.add(new Line("    " + Breakdown.rowText(r.getKey(), r.getValue()), TEXT, null));
+						}
+						if (c.loot().keyText() != null) lines.add(new Line("    " + c.loot().keyText(), BAD, null));
+					}
+				} else if (open) {
 					for (Map.Entry<String, Breakdown.Row> r : bd.rows(cat)) {
 						lines.add(new Line("  " + Breakdown.rowText(r.getKey(), r.getValue()), TEXT, null));
 					}
-					if (keys) lines.add(new Line("  " + bd.keyText(), BAD, null));
 				}
 			}
 		}

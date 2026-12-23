@@ -553,11 +553,19 @@ public final class History {
 		List<String> cats = bd.categories();
 		if (cats.isEmpty()) out.add(Line.of("  Kazanç yok", MUTED));
 		for (String cat : cats) {
+			if (cat.equals(Breakdown.CORPSE)) {
+				// Per corpse type, each with the keys taken off, like the big box.
+				out.add(Line.kv(cat, Format.count(bd.total(cat) - bd.keyCoins), GOOD));
+				for (Breakdown.CorpseGroup g : s.breakdown.corpseGroups(corpses)) {
+					out.add(Line.kv("  " + g.title(), Format.count(g.coins()), GOOD));
+					for (Map.Entry<String, Breakdown.Row> r : g.loot().rows(cat)) out.add(Line.of("    " + Breakdown.rowText(r.getKey(), r.getValue()), MUTED));
+					if (g.loot().keyText() != null) out.add(Line.of("    " + g.loot().keyText(), BAD));
+				}
+				continue;
+			}
 			out.add(Line.kv(cat, Format.count(bd.total(cat)), GOOD));
 			for (Map.Entry<String, Breakdown.Row> r : bd.rows(cat)) out.add(Line.of("  " + Breakdown.rowText(r.getKey(), r.getValue()), MUTED));
 		}
-		String keyText = bd.keyText();
-		if (keyText != null) out.add(Line.of(keyText, BAD));
 		out.add(Line.of("", TEXT));
 		out.add(Line.of("Sack kontrolü (API)", HEAD));
 		Check c = s.check;

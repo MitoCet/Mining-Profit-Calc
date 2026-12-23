@@ -533,10 +533,19 @@ class TrackerTest {
 		assertEquals(1000, Tracker.net(3000, b, none), 1e-9);
 		assertEquals(null, b.view(none).keyText());
 		assertEquals(3000 - 50_000 - vanguardKey, Tracker.net(3000, b, Breakdown.Corpses.ALL_LESS_KEYS), 1e-9);
+		// Corpse Loot per corpse type, with the number looted and its own key.
+		List<Breakdown.CorpseGroup> g = b.corpseGroups(umber);
+		assertEquals(List.of("Lapis (1 corpse)", "Umber (1 corpse)"), g.stream().map(Breakdown.CorpseGroup::title).toList());
+		assertEquals(1000, g.get(0).coins(), 1e-9);
+		assertEquals(1000 - 50_000, g.get(1).coins(), 1e-9);
+		assertEquals("Anahtar: 1 Umber Key · -50,0k", g.get(1).loot().keyText());
+		assertEquals(3, b.corpseGroups(Breakdown.Corpses.ALL).size());
+		assertEquals(List.of("Lapis (1 corpse)"), b.corpseGroups(none).stream().map(Breakdown.CorpseGroup::title).toList());
 		// A deleted session takes its typed keys out of Toplam too.
 		Breakdown total = t.totalBreakdown.copy();
 		total.subtract(b);
 		assertTrue(total.paidKeys.isEmpty());
+		assertTrue(total.corpses.isEmpty());
 		assertEquals(0, total.keyCoins, 1e-9);
 	}
 
@@ -550,6 +559,9 @@ class TrackerTest {
 		b.paidKeys = null;
 		assertEquals(300, Tracker.net(1000, b, new Breakdown.Corpses(java.util.Set.of("UMBER", "VANGUARD"), true)), 1e-9);
 		assertEquals(600, Tracker.net(1000, b, Breakdown.Corpses.ALL_LESS_KEYS), 1e-9);
+		assertEquals(List.of("Lapis", "Türü bilinmeyen (eski)"),
+			b.corpseGroups(Breakdown.Corpses.ALL_LESS_KEYS).stream().map(Breakdown.CorpseGroup::title).toList());
+		assertEquals(300, b.corpseGroups(Breakdown.Corpses.ALL_LESS_KEYS).get(1).coins(), 1e-9);
 		assertEquals("Anahtar: 1 Skeleton Key · -400", b.view(Breakdown.Corpses.ALL_LESS_KEYS).keyText());
 	}
 

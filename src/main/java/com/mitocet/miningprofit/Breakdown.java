@@ -73,11 +73,15 @@ public final class Breakdown {
 	/** The same keys per corpse type (part of keys and keyCoins; what is missing here was saved before types were kept). */
 	public Map<String, Row> paidKeys = new HashMap<>();
 
+	/** Corpses looted per type (LAPIS, TUNGSTEN…), kept since the type is (after v1.0.59). */
+	public Map<String, Double> corpses = new HashMap<>();
+
 	public void clear() {
 		cats.clear();
 		keys = new HashMap<>();
 		keyCoins = 0;
 		paidKeys = new HashMap<>();
+		corpses = new HashMap<>();
 	}
 
 	/** A separate copy (a saved session keeps what it earned from, apart from the live one). */
@@ -113,6 +117,7 @@ public final class Breakdown {
 			else keys.remove(k);
 		});
 		keyCoins = Math.max(0, keyCoins + sign * o.keyCoins);
+		if (o.corpses != null) o.corpses.forEach((type, n) -> addCorpse(type, sign * n));
 		if (o.paidKeys != null) o.paidKeys.forEach((type, r) -> r.counts.forEach((k, n) -> addPaidKey(type, k, sign * n, 0)));
 		if (o.paidKeys != null) o.paidKeys.forEach((type, r) -> addPaidKey(type, null, 0, sign * r.coins));
 	}
@@ -126,12 +131,65 @@ public final class Breakdown {
 		keyCoins = Math.max(0, keyCoins + coins);
 	}
 
+	/** A corpse of this type was looted. */
+	public void addCorpse(String type, double n) {
+		if (corpses == null) corpses = new HashMap<>();
+		if (corpses.merge(type, n, Double::sum) <= 1e-9) corpses.remove(type);
+	}
+
 	private void addPaidKey(String type, String name, double n, double coins) {
 		if (paidKeys == null) paidKeys = new HashMap<>();
 		Row r = paidKeys.computeIfAbsent(type, (k) -> new Row());
 		if (name != null && r.counts.merge(name, n, Double::sum) <= 1e-9) r.counts.remove(name);
 		r.coins = Math.max(0, r.coins + coins);
 		if (r.counts.isEmpty() && r.coins <= 1e-9) paidKeys.remove(type);
+	}
+
+	/**
+	 * Corpse Loot of one corpse type (Mito, 2026-12-23): its loot rows and the keys taken off.
+	 * {@code cat} is the category it is kept under; {@code opened} is 0 for loot saved before.
+	 */
+	public record CorpseGroup(String cat, String name, double opened, Breakdown loot) {
+		public double coins() {
+			return loot.total(CORPSE) - loot.keyCoins;
+		}
+
+		/** "Vanguard (2 corpse)". */
+		public String title() {
+			return opened > 0 ? name + " (" + Format.count(opened) + " corpse)" : name;
+		}
+	}
+
+	/** What counts of Corpse Loot, one group per corpse type: Lapis, then the paid ones, then old loot without a type. */
+	public List<CorpseGroup> corpseGroups(Corpses corpses) {
+		List<CorpseGroup> out = new ArrayList<>();
+		group(out, corpses, CORPSE, "LAPIS", "Lapis");
+		for (String type : PAID) group(out, corpses, paidCat(type), type, title(type));
+		group(out, corpses, KEYED, null, "Türü bilinmeyen (eski)");
+		return out;
+	}
+
+	private void group(List<CorpseGroup> out, Corpses corpses, String cat, String type, String name) {
+		if (!corpses.counts(cat)) return;
+		Breakdown g = new Breakdown();
+		if (cats.containsKey(cat)) g.cats.put(CORPSE, cats.get(cat));
+		if (corpses.keys() && cat.equals(KEYED)) {
+			// Keys saved before the type was kept: all keys less the ones with a type.
+			g.keys = keys();
+			g.keyCoins = keyCoins;
+			if (paidKeys != null) for (Row r : paidKeys.values()) {
+				r.counts.forEach((k, n) -> {
+					if (g.keys.merge(k, -n, Double::sum) <= 1e-9) g.keys.remove(k);
+				});
+				g.keyCoins = Math.max(0, g.keyCoins - r.coins);
+			}
+			if (g.keys.isEmpty()) g.keyCoins = 0;
+		} else if (corpses.keys() && type != null && paidKeys != null && paidKeys.containsKey(type)) {
+			g.keys = new HashMap<>(paidKeys.get(type).counts);
+			g.keyCoins = paidKeys.get(type).coins;
+		}
+		if (g.total(CORPSE) <= 0 && g.keys.isEmpty()) return;
+		out.add(new CorpseGroup(cat, name, type == null || this.corpses == null ? 0 : this.corpses.getOrDefault(type, 0.0), g));
 	}
 
 	/** Coins of the loot of paid corpses that do not count. */

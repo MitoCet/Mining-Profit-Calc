@@ -901,6 +901,10 @@ public final class Tracker {
 			String key = KEYS.get(name);
 			lastKey = null;
 			corpsePaid = key != null ? name : null;
+			if (running() && (key != null || name.equals("LAPIS"))) {
+				sessionBreakdown.addCorpse(name, 1);
+				totalBreakdown.addCorpse(name, 1);
+			}
 			if (key != null && running()) {
 				if (keySaved) keySaved = false;
 				else {
