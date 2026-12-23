@@ -30,7 +30,7 @@ Sonraki sürümler için elle indirmek gerekmez: oyunda `/kazanc update` yaz. Ye
 | `/kazanc kayit` | Kaydı açar / kapatır: mod okuduğu mesajları dosyaya yazar (aşağıya bak) |
 | `/kazanc uyari` | Bu session'daki uyarıları sohbete yazar |
 | `/kazanc anahtar` | Anahtarlı corpse'ları (Tungsten/Umber/Vanguard) sayıp anahtarlarını düşmeyi açar / kapatır (varsayılan kapalı: sadece Lapis corpse'ları sayılır); `/kazanc gecmis`'te buton olarak da var |
-| `/kazanc api <anahtar>` | Hypixel API anahtarını kaydeder (sadece bu bilgisayarda, `config/mining-profit-calc.json`); `/kazanc api sil` siler |
+| `/kazanc api <anahtar>` | Hypixel API anahtarını kaydeder (sadece bu bilgisayarda, `config/mining-profit-calc.json`); `/kazanc api sil` siler. Siteyle kendiliğinden eşitlenebilir (aşağıya bak) |
 | `/kazanc kontrol` | Sack sayılarını Hypixel API ile karşılaştırır (aşağıya bak) |
 | `/kazanc update` | Yeni sürüm varsa indirilsin mi diye sorar, [Evet]'e basınca indirir; oyunu kapatıp açınca yeni sürüm yüklenir (eski jar kendiliğinden silinir). `/kazanc update bildirim`: SkyBlock'a ilk girişte yeni sürüm haberini açar/kapatır |
 | `/kazanc bosta [sn]` | Kaç saniye kazanç gelmezse sürenin duracağını gösterir / ayarlar (varsayılan 90, 0 = hiç durmasın) |
@@ -98,7 +98,11 @@ Uyarı veren mesaj ham haliyle (hover dahil) `config/mining-profit-calc-debug.lo
 
 ## API ile sack kontrolü
 
-Modun sack mesajlarını doğru okuyup okumadığını Hypixel API'deki gerçek sack sayılarıyla karşılaştırır. Kullanmak için [developer.hypixel.net](https://developer.hypixel.net/) anahtarını `/kazanc api <anahtar>` ile gir (Development Key 3 günde biter). SkyBlock'a her girişte (oyunu açınca ilk giriş, sonra lobiden ya da başka oyundan; ada değiştirmek sayılmaz, 5 dk'da en fazla bir kez) mod anahtarın hâlâ çalışıp çalışmadığına bakar: bitmişse ya da geçersizse sohbette kırmızı uyarı verir, kaydedildikten 3 gün dolmasına 12 saatten az kaldıysa oyun başına bir kez sarı uyarı verir; çalışıyorsa bir şey yazmaz. Anahtar sadece bu bilgisayardaki ayar dosyasında durur. Oyunda SkyBlock API ayarlarında Inventory/Sacks API açık olmalı.
+Modun sack mesajlarını doğru okuyup okumadığını Hypixel API'deki gerçek sack sayılarıyla karşılaştırır. Kullanmak için [developer.hypixel.net](https://developer.hypixel.net/) anahtarını `/kazanc api <anahtar>` ile gir (Development Key 3 günde biter). SkyBlock'a her girişte (oyunu açınca ilk giriş, sonra lobiden ya da başka oyundan; ada değiştirmek sayılmaz, 5 dk'da en fazla bir kez) mod anahtarın hâlâ çalışıp çalışmadığına bakar: bitmişse ya da geçersizse sohbette kırmızı uyarı verir, kaydedildikten 3 gün dolmasına 12 saatten az kaldıysa oyun başına bir kez sarı uyarı verir; çalışıyorsa bir şey yazmaz. Anahtar sadece bu bilgisayardaki ayar dosyasında durur.
+
+Anahtarı iki yere ayrı ayrı yazmak gerekmez. Sitede **Profil ve ayarlar** → **Modla eşleştir**'e bas, oyunda sohbetteki `[Ver]`'e tıkla (tarayıcı başına bir kez). Sonra site ve oyun açıkken anahtar iki yönde kendiliğinden geçer: birinde yoksa ya da Hypixel reddettiyse öbüründen gelir, ikisinde de varsa yeni girilen kalır. `/kazanc api sil` ile silinen anahtar geri gelmez, ancak yenisi girilince. Aktarma bu bilgisayarın içinde (127.0.0.1) olur ve sadece `https://mitocet.github.io` kabul edilir.
+
+ Oyunda SkyBlock API ayarlarında Inventory/Sacks API açık olmalı.
 
 - `/kazanc baslat`: API'den başlangıç sack sayıları alınır.
 - O andan sonra mining itemlerinin her sack mesajı satırı (+ ve −, kazanç kurallarından bağımsız) toplanır, session dursa bile.
