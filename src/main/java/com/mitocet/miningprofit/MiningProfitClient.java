@@ -58,6 +58,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 	private Path pricesFile;
 	private DebugLog debug;
 	private volatile String pricesJson;
+	/** The site asking for the API key ("Moddan al"). */
+	private final KeyShare keyShare = new KeyShare();
 	private String lastInventoryLogged;
 	private final java.util.Set<net.minecraft.client.gui.screens.Screen> openMenus =
 		java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
@@ -177,16 +179,29 @@ public final class MiningProfitClient implements ClientModInitializer {
 		gemHud = new GemHud(this);
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("miningprofit", "list"), listHud::render);
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("miningprofit", "mineshaft"), this::renderShaftBanner);
-		// The site's "Moda gönder" button sends the mineshaft settings here (127.0.0.1 only).
-		new MineshaftServer((text) -> {
-			try {
-				Map<String, Integer> m = Mineshaft.parse(text);
-				Minecraft.getInstance().execute(() -> setMineshaft(m, "siteden geldi"));
-				return "ok " + m.size();
-			} catch (IllegalArgumentException e) {
-				return e.getMessage();
-			}
-		}).start();
+		// The site's "Moda gönder" buttons send the mineshaft settings and the API key here (127.0.0.1 only).
+		new MineshaftServer(Map.of(
+			"/mineshaft", (text) -> {
+				try {
+					Map<String, Integer> m = Mineshaft.parse(text);
+					Minecraft.getInstance().execute(() -> setMineshaft(m, "siteden geldi"));
+					return "ok " + m.size();
+				} catch (IllegalArgumentException e) {
+					return e.getMessage();
+				}
+			},
+			"/key", (text) -> {
+				try {
+					KeyShare.Key k = KeyShare.parse(text, System.currentTimeMillis());
+					Minecraft.getInstance().execute(() -> keyFromSite(k));
+					return "ok";
+				} catch (IllegalArgumentException e) {
+					return e.getMessage();
+				}
+			},
+			"/key/ask", this::siteAsksKey,
+			"/key/take", (code) -> keyShare.take(code, System.currentTimeMillis())
+		)).start();
 		ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
 			// Any menu but chat: what comes into the inventory meanwhile is not mined (ores).
 			// A screen is initialised again on resize, so each one is counted once; Fabric drops its listeners
@@ -496,13 +511,14 @@ public final class MiningProfitClient implements ClientModInitializer {
 							save();
 							return say(c, "API anahtarı silindi.");
 						}
+						// The [Ver] / [Verme] buttons of the site's question (see askKeyForSite).
+						java.util.regex.Matcher site = SITE_ANSWER.matcher(key);
+						if (site.matches()) return say(c, answerSite(site.group(1).equals("ver"), Integer.parseInt(site.group(2))));
 						if (!key.equals(config.apiKey)) config.apiKeySetAt = System.currentTimeMillis();
 						config.apiKey = key;
 						save();
 						say(c, "API anahtarı kaydedildi, deneniyor...");
-						// Try it now; with no base yet, the answer becomes the base.
-						if (!config.sackCheck.hasBase()) takeBase(c.getSource());
-						else fetchSacks(c.getSource(), (counts) -> say(c.getSource(), "Anahtar çalışıyor."));
+						tryKey(c.getSource());
 						return Command.SINGLE_SUCCESS;
 					})))
 				.then(ClientCommands.literal("kontrol").executes((c) -> {
@@ -1044,6 +1060,54 @@ public final class MiningProfitClient implements ClientModInitializer {
 
 	private boolean hasKey() {
 		return config.apiKey != null && !config.apiKey.isBlank();
+	}
+
+	/** Tries the key just saved; with no base yet, the answer becomes the base. */
+	private void tryKey(FabricClientCommandSource src) {
+		if (!config.sackCheck.hasBase()) takeBase(src);
+		else fetchSacks(src, (counts) -> say(src, "Anahtar çalışıyor."));
+	}
+
+	// ---------- API key between the site and the mod (KeyShare) ----------
+
+	private static final java.util.regex.Pattern SITE_ANSWER = java.util.regex.Pattern.compile("(ver|verme)-(\\d{1,9})");
+
+	/** "Moda gönder" on the site: save the key as /kazanc api does. */
+	private void keyFromSite(KeyShare.Key k) {
+		boolean same = k.key().equals(config.apiKey);
+		config.apiKey = k.key();
+		config.apiKeySetAt = k.setAt();
+		save();
+		FabricClientCommandSource src = joinSource();
+		if (src == null) return; // main menu: tested on entering SkyBlock
+		say(src, same ? "Siteden gelen API anahtarı zaten kayıtlıydı, deneniyor..." : "API anahtarı siteden geldi ve kaydedildi, deneniyor...");
+		tryKey(src);
+	}
+
+	/** "Moddan al" on the site (listener thread): nothing is given yet, the player is asked in chat. */
+	private String siteAsksKey(String code) {
+		Minecraft mc = Minecraft.getInstance();
+		if (!hasKey()) return "anahtar yok";
+		if (mc.player == null) return "oyunda degil";
+		int question = keyShare.ask(code, System.currentTimeMillis());
+		if (question == 0) return "mesgul";
+		mc.execute(() -> chat(askKeyForSite(question)));
+		return "ok";
+	}
+
+	private static Component askKeyForSite(int question) {
+		return Component.literal("§6[Kazanç] §eSite API anahtarını istiyor. Verilsin mi? ")
+			.append(button("§a§l[Ver]", "/kazanc api ver-" + question, "Anahtar sadece siteye, bir kez verilir"))
+			.append(Component.literal(" "))
+			.append(button("§c§l[Verme]", "/kazanc api verme-" + question, "Anahtar verilmez"))
+			.append(Component.literal(" §7(T'ye bas, tıkla; 1 dk geçerli. Sitede 'Moddan al'a sen basmadıysan Verme de.)"));
+	}
+
+	private String answerSite(boolean give, int question) {
+		if (give && !hasKey()) return "Kayıtlı API anahtarı yok.";
+		KeyShare.Key k = give ? new KeyShare.Key(config.apiKey.trim(), config.apiKeySetAt) : null;
+		if (!keyShare.answer(question, k, System.currentTimeMillis())) return "Bu sorunun süresi geçti. Sitede yeniden 'Moddan al'a bas.";
+		return give ? "API anahtarı siteye verildi." : "Tamam, anahtar verilmedi.";
 	}
 
 	private static String mask(String key) {

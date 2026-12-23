@@ -71,7 +71,11 @@ class MineshaftTest {
 		assertFalse(MineshaftServer.allowedOrigin(null));
 
 		AtomicReference<String> got = new AtomicReference<>();
-		new MineshaftServer((t) -> { got.set(t); return "ok 1"; }).start();
+		KeyShare share = new KeyShare();
+		new MineshaftServer(Map.of(
+			"/mineshaft", (t) -> { got.set(t); return "ok 1"; },
+			"/key/ask", (t) -> share.ask(t, 1000) > 0 ? "ok" : "mesgul",
+			"/key/take", (t) -> share.take(t, 1000))).start();
 		Thread.sleep(200);
 		String body = Mineshaft.HEADER + "\nTUNG_1=2";
 		String ok = send("https://mitocet.github.io", body);
@@ -80,12 +84,28 @@ class MineshaftTest {
 		assertEquals(body, got.get());
 		assertTrue(send("https://evil.example", "x").startsWith("HTTP/1.1 403"));
 		assertTrue(sendRaw("OPTIONS /mineshaft HTTP/1.1\r\nOrigin: https://mitocet.github.io\r\n\r\n").contains("Access-Control-Allow-Private-Network: true"));
+
+		// The API key: only the site itself, not even local pages, and only after the player's yes.
+		String code = "0123456789abcdef0123456789abcdef";
+		assertTrue(post("/key/ask", "http://localhost:8000", code).startsWith("HTTP/1.1 403"));
+		assertTrue(post("/key/ask", "https://evil.example", code).startsWith("HTTP/1.1 403"));
+		assertTrue(post("/key/ask", "https://mitocet.github.io", code).startsWith("HTTP/1.1 200"));
+		assertTrue(post("/key/take", "https://mitocet.github.io", code).endsWith("ok bekle"));
+		assertTrue(share.answer(1, new KeyShare.Key("test-key-1234", 5), 1000));
+		assertTrue(post("/key/take", "http://localhost:8000", code).startsWith("HTTP/1.1 403"));
+		String key = post("/key/take", "https://mitocet.github.io", code);
+		assertTrue(key.endsWith("ok anahtar\ntest-key-1234\n5"), key);
+		assertTrue(key.contains("Cache-Control: no-store"), key);
 	}
 
 	// HttpURLConnection can't set Origin (restricted header), so a plain socket like a browser.
 	private static String send(String origin, String body) throws Exception {
+		return post("/mineshaft", origin, body);
+	}
+
+	private static String post(String path, String origin, String body) throws Exception {
 		byte[] b = body.getBytes(StandardCharsets.UTF_8);
-		return sendRaw("POST /mineshaft HTTP/1.1\r\nOrigin: " + origin + "\r\nContent-Type: text/plain\r\nContent-Length: " + b.length + "\r\n\r\n" + body);
+		return sendRaw("POST " + path + " HTTP/1.1\r\nOrigin: " + origin + "\r\nContent-Type: text/plain\r\nContent-Length: " + b.length + "\r\n\r\n" + body);
 	}
 
 	private static String sendRaw(String req) throws Exception {

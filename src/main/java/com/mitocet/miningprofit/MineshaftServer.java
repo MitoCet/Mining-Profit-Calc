@@ -14,9 +14,10 @@ import java.util.Map;
 import java.util.function.Function;
 
 /**
- * The site's "Moda gönder" button (Mito, 2026-12-04: new values into the mod at once): a tiny HTTP
+ * The site's "Moda gönder" buttons (Mito, 2026-12-04: new values into the mod at once): a tiny HTTP
  * listener on 127.0.0.1 only (not reachable from other computers). It answers only pages of the site
- * (and local test pages), takes one small text body and hands it to the game. Nothing else.
+ * (and local test pages, but not for the API key), takes one small text body and hands it to the game.
+ * Nothing else.
  */
 public final class MineshaftServer {
 	/** Same number in the site's js/app.js (MOD_PORT). */
@@ -24,12 +25,14 @@ public final class MineshaftServer {
 	private static final int MAX_HEAD = 8192;
 	private static final int MAX_BODY = 16384;
 
-	private final Function<String, String> onText;
+	private static final String SITE = "https://mitocet.github.io";
+
+	private final Map<String, Function<String, String>> routes;
 	private ServerSocket socket;
 
-	/** onText gets the body and returns the answer line (starting "ok" or an error), from the listener thread. */
-	public MineshaftServer(Function<String, String> onText) {
-		this.onText = onText;
+	/** routes: path -> gets the POST body and returns the answer (starting "ok" or an error), from the listener thread. */
+	public MineshaftServer(Map<String, Function<String, String>> routes) {
+		this.routes = Map.copyOf(routes);
 	}
 
 	public void start() {
@@ -60,8 +63,13 @@ public final class MineshaftServer {
 	/** Pages allowed to send: the site and local test copies. */
 	static boolean allowedOrigin(String origin) {
 		if (origin == null) return false;
-		return origin.equals("https://mitocet.github.io")
+		return origin.equals(SITE)
 			|| origin.matches("http://(localhost|127\\.0\\.0\\.1)(:\\d+)?");
+	}
+
+	/** The API key (/key…) goes only to and from the site itself, not to other local pages. */
+	static boolean allowed(String origin, String path) {
+		return path.startsWith("/key") ? SITE.equals(origin) : allowedOrigin(origin);
 	}
 
 	private void handle(Socket s) throws IOException {
@@ -79,7 +87,7 @@ public final class MineshaftServer {
 		}
 		String origin = h.get("origin");
 		OutputStream out = s.getOutputStream();
-		if (!allowedOrigin(origin)) {
+		if (!allowed(origin, path)) {
 			reply(out, 403, null, "forbidden");
 			return;
 		}
@@ -91,7 +99,8 @@ public final class MineshaftServer {
 			reply(out, 200, origin, "ok");
 			return;
 		}
-		if (!method.equals("POST") || !path.equals("/mineshaft")) {
+		Function<String, String> route = method.equals("POST") ? routes.get(path) : null;
+		if (route == null) {
 			reply(out, 404, origin, "not found");
 			return;
 		}
@@ -106,7 +115,7 @@ public final class MineshaftServer {
 			return;
 		}
 		byte[] body = in.readNBytes(len);
-		String answer = onText.apply(new String(body, StandardCharsets.UTF_8));
+		String answer = route.apply(new String(body, StandardCharsets.UTF_8));
 		reply(out, answer.startsWith("ok") ? 200 : 400, origin, answer);
 	}
 
@@ -135,6 +144,7 @@ public final class MineshaftServer {
 				.append("Access-Control-Allow-Private-Network: true\r\n");
 		}
 		r.append("Content-Type: text/plain; charset=utf-8\r\n")
+			.append("Cache-Control: no-store\r\n")
 			.append("Content-Length: ").append(body.length).append("\r\n")
 			.append("Connection: close\r\n\r\n");
 		out.write(r.toString().getBytes(StandardCharsets.ISO_8859_1));

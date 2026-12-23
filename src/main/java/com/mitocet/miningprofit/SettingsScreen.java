@@ -163,7 +163,7 @@ public final class SettingsScreen extends Screen {
 		// API and other.
 		keyBox = new EditBox(font, colX[2], top + 10, colW, 16, Component.literal("API anahtarı"));
 		keyBox.setMaxLength(64);
-		keyBox.setTooltip(Tooltip.create(Component.literal("developer.hypixel.net anahtarını buraya yapıştır, Kaydet'e bas (/kazanc api <anahtar>). Sadece bu bilgisayarda saklanır.")));
+		keyBox.setTooltip(Tooltip.create(Component.literal("developer.hypixel.net anahtarını buraya yapıştır, Kaydet'e bas (/kazanc api <anahtar>). Sadece bu bilgisayarda saklanır. Siteden de gelir: sitede Profil ve ayarlar → 'Moda gönder'.")));
 		addRenderableWidget(keyBox);
 		keySave = add(colX[2], top + 30, half, Component.literal("Kaydet"), "Kutudaki anahtarı kaydeder ve dener.", (b) -> {
 			String k = keyBox.getValue().trim();
