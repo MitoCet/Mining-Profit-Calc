@@ -35,7 +35,7 @@ class UpdaterTest {
 		Updater.Release r = Updater.parseRelease(json);
 		assertEquals("1.0.59", r.version());
 		assertEquals("26.3", r.minecraft());
-		assertEquals("v1.0.59 (Minecraft 26.3)", Updater.label(r.version(), r.minecraft()));
+		assertEquals("v1.0.59 • 26.3", Updater.label(r.version(), r.minecraft()));
 		assertEquals("v1.0.58", Updater.labelOf(Path.of("mining-profit-calc-1.0.58.jar")));
 		assertEquals("1.0.59", Updater.versionOf(Path.of(r.fileName())));
 		assertTrue(Updater.fitsGame("26.3", "26.3"));
