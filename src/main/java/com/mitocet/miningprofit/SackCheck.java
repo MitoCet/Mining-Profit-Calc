@@ -358,11 +358,8 @@ public final class SackCheck {
 		return new Result(behind, behind ? List.of() : diffs, matched);
 	}
 
-	/**
-	 * Sack counts of the player's selected profile from a /v2/skyblock/profiles answer.
-	 * Throws with a Turkish reason the player can act on.
-	 */
-	public static Map<String, Long> parseSacks(String json, String uuid) {
+	/** The selected profile of a /v2/skyblock/profiles answer. Throws with a Turkish reason. */
+	private static JsonObject selected(String json) {
 		JsonObject root = JsonParser.parseString(json).getAsJsonObject();
 		if (root.has("success") && !root.get("success").getAsBoolean()) {
 			String cause = root.has("cause") ? root.get("cause").getAsString() : "bilinmeyen hata";
@@ -379,10 +376,29 @@ public final class SackCheck {
 			if (o.has("selected") && o.get("selected").getAsBoolean()) chosen = o;
 		}
 		if (chosen == null) chosen = profiles.get(0).getAsJsonObject();
+		return chosen;
+	}
+
+	private static JsonObject member(JsonObject profile, String uuid) {
 		String key = uuid.replace("-", "");
-		JsonObject members = chosen.getAsJsonObject("members");
+		JsonObject members = profile.getAsJsonObject("members");
 		JsonObject member = members == null ? null : members.getAsJsonObject(key);
 		if (member == null) throw new IllegalStateException("Profilde oyuncu bulunamadı.");
+		return member;
+	}
+
+	/** The player's data in the selected profile. */
+	public static JsonObject parseMember(String json, String uuid) {
+		return member(selected(json), uuid);
+	}
+
+	/**
+	 * Sack counts of the player's selected profile from a /v2/skyblock/profiles answer.
+	 * Throws with a Turkish reason the player can act on.
+	 */
+	public static Map<String, Long> parseSacks(String json, String uuid) {
+		JsonObject chosen = selected(json);
+		JsonObject member = member(chosen, uuid);
 		// v2 puts sack counts at members[uuid].inventory.sacks_counts (older answers: members[uuid].sacks_counts),
 		// the same place the site reads them from.
 		JsonObject sacks = null;

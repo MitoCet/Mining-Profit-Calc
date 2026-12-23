@@ -315,6 +315,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			// Every tick: a claimed slot is seen empty before a new job is put there.
 			if (forgeOpen && shoppingList != null && client.player != null) readForge(client.player);
 			if (meterMenu != null && client.player != null && ticks % 5 == 0) readMeter(client.player);
+			if (client.player != null && ticks % 100 == 50) readDrills(client.player);
 			autoCheckTick(client);
 			// The menu key (Controls → Mining Profit Calc, unbound by default).
 			while (menuKey.consumeClick()) {
@@ -728,14 +729,42 @@ public final class MiningProfitClient implements ClientModInitializer {
 	private boolean meterFirst;
 	private boolean meterLogged;
 
+	private static RngMeter.Item meterItem(net.minecraft.world.item.ItemStack stack) {
+		net.minecraft.world.item.component.ItemLore lore = stack.get(net.minecraft.core.component.DataComponents.LORE);
+		List<String> lines = lore == null ? List.of() : lore.lines().stream().map((l) -> Tracker.strip(l.getString())).toList();
+		return new RngMeter.Item(Tracker.strip(stack.getHoverName().getString()), lines);
+	}
+
+	/** Is there a Blue Cheese Goblin Omelette in a drill (one more level of Gifts from the Departed). */
+	private void readDrills(LocalPlayer player) {
+		List<RngMeter.Item> items = new java.util.ArrayList<>();
+		Inventory inv = player.getInventory();
+		for (int i = 0; i < inv.getContainerSize(); i++) {
+			net.minecraft.world.item.ItemStack stack = inv.getItem(i);
+			if (!stack.isEmpty() && stack.getHoverName().getString().contains("Drill")) items.add(meterItem(stack));
+		}
+		if (rngMeter.onInventory(items, System.currentTimeMillis())) save();
+	}
+
+	/** Perks, crystals and milestone for the site, from a profile fetched for something else (not on the game's thread). */
+	private void readProfile(String json, String uuid) {
+		com.google.gson.JsonObject member;
+		try {
+			member = SackCheck.parseMember(json, uuid);
+		} catch (RuntimeException e) {
+			return; // the caller tells why
+		}
+		Minecraft.getInstance().execute(() -> {
+			if (rngMeter.onProfile(member, System.currentTimeMillis())) save();
+		});
+	}
+
 	private void readMeter(LocalPlayer player) {
 		Inventory inv = player.getInventory();
 		List<RngMeter.Item> items = new java.util.ArrayList<>();
 		for (net.minecraft.world.inventory.Slot slot : player.containerMenu.slots) {
 			if (slot.container == inv || slot.getItem().isEmpty()) continue;
-			net.minecraft.world.item.component.ItemLore lore = slot.getItem().get(net.minecraft.core.component.DataComponents.LORE);
-			List<String> lines = lore == null ? List.of() : lore.lines().stream().map((l) -> Tracker.strip(l.getString())).toList();
-			items.add(new RngMeter.Item(Tracker.strip(slot.getItem().getHoverName().getString()), lines));
+			items.add(meterItem(slot.getItem()));
 		}
 		if (items.isEmpty()) return; // they arrive a moment after it opens
 		long now = System.currentTimeMillis();
@@ -1047,6 +1076,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 				HttpRequest req = HttpRequest.newBuilder(URI.create(SackCheck.URL + uuid))
 					.header("API-Key", key).timeout(Duration.ofSeconds(30)).GET().build();
 				HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+				readProfile(res.body(), uuid);
 				sacks = SackCheck.parseSacks(res.body(), uuid);
 				storage = ShoppingList.parseStorage(res.body(), uuid);
 			} catch (IllegalStateException e) {
@@ -1936,6 +1966,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 					.header("API-Key", key).timeout(Duration.ofSeconds(30)).GET().build();
 				HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
 				noteKey(key, KeyCheck.result(res.statusCode(), res.body()));
+				readProfile(res.body(), uuid);
 				counts = SackCheck.parseSacks(res.body(), uuid);
 				error = null;
 			} catch (IllegalStateException e) {
