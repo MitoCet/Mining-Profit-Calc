@@ -169,7 +169,7 @@ public final class Hud {
 
 	/** Mouse down in the chat screen. Returns true when the box took the click. */
 	public boolean click(double mx, double my, int button) {
-		if (button != 0 || !inside(mx, my)) return false;
+		if (button != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT || !inside(mx, my)) return false;
 		Config cfg = mod.config;
 		double lx = (mx - cfg.x) / cfg.scale;
 		double ly = (my - cfg.y) / cfg.scale;

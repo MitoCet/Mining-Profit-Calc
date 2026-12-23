@@ -202,7 +202,7 @@ public final class GemHud {
 
 	/** Mouse down in the sack menu. Returns true when the box took the click. */
 	public boolean click(double mx, double my, int button) {
-		if (button != 0 || !inside(mx, my)) return false;
+		if (button != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT || !inside(mx, my)) return false;
 		double lx = (mx - x) / scale;
 		double ly = (my - y) / scale;
 		Config cfg = mod.config;

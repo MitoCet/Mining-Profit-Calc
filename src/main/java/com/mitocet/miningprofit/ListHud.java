@@ -163,7 +163,7 @@ public final class ListHud {
 
 	/** Mouse down in the chat screen or an open menu. Returns true when the list took the click. */
 	public boolean click(double mx, double my, int button) {
-		if (button != 0) return false;
+		if (button != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) return false;
 		ShoppingList.Line l = lineAt(mx, my);
 		if (l == null) return false;
 		if (lines.indexOf(l) == 0 && (mx - x) / scale >= width - PAD - 20) {

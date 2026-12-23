@@ -22,6 +22,12 @@ test {
 	useJUnitPlatform()
 }
 
+// Minecraft version in the file name: mining-profit-calc-1.0.59-mc26.3.jar. The mod's updater reads
+// it from there (Updater.JAR_NAME) and never offers a jar for another Minecraft version.
+tasks.named('jar') {
+	archiveClassifier = "mc${project.minecraft_version}"
+}
+
 processResources {
 	def version = project.version
 	inputs.property "version", version

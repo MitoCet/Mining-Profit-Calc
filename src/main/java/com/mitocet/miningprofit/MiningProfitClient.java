@@ -189,16 +189,19 @@ public final class MiningProfitClient implements ClientModInitializer {
 		}).start();
 		ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
 			// Any menu but chat: what comes into the inventory meanwhile is not mined (ores).
-			// A screen is initialised again on resize, so each one is counted once.
-			if (!(screen instanceof ChatScreen) && openMenus.add(screen)) {
+			// A screen is initialised again on resize, so each one is counted once; Fabric drops its listeners
+			// then (new events per init), so the close listener is added every time.
+			if (!(screen instanceof ChatScreen)) {
 				// The own inventory (E): items can be dropped from it (dropped and picked up again is not a gain).
 				boolean own = screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen
 					|| screen instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 				String kind = own ? "ownmenu" : "menu";
-				tracker.onMenu(true, System.currentTimeMillis(), own);
-				if (config.debugLog) debug.simple(kind + "-open", System.currentTimeMillis());
+				if (openMenus.add(screen)) {
+					tracker.onMenu(true, System.currentTimeMillis(), own);
+					if (config.debugLog) debug.simple(kind + "-open", System.currentTimeMillis());
+				}
 				ScreenEvents.remove(screen).register((s) -> {
-					openMenus.remove(s);
+					if (!openMenus.remove(s)) return;
 					tracker.onMenu(false, System.currentTimeMillis(), own);
 					if (config.debugLog) debug.simple(kind + "-close", System.currentTimeMillis());
 				});
@@ -230,8 +233,9 @@ public final class MiningProfitClient implements ClientModInitializer {
 					ScreenMouseEvents.allowMouseClick(screen).register((s, e) -> !gemHud.click(e.x(), e.y(), e.button()));
 					ScreenMouseEvents.allowMouseRelease(screen).register((s, e) -> !gemHud.release());
 					ScreenEvents.remove(screen).register((s) -> gemHud.release());
+					// The guide may need the room on the left: no forge list there while it is on.
+					if (config.gemGuide) return;
 				}
-				return;
 			}
 			// An inventory or menu (forge, chest, sack…): the forge list is drawn flush on its left and clickable.
 			if (screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> menu) {
@@ -259,7 +263,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		});
 
 		menuKey = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(new net.minecraft.client.KeyMapping(
-			"key.miningprofit.menu", com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM,
+			"key.miningprofit.menu", com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD,
 			com.mojang.blaze3d.platform.InputConstants.UNKNOWN.getValue(),
 			// Own section in Controls → Key Binds, like other mods (label: key.category.miningprofit.main).
 			net.minecraft.client.KeyMapping.Category.register(Identifier.fromNamespaceAndPath("miningprofit", "main"))));
@@ -324,11 +328,19 @@ public final class MiningProfitClient implements ClientModInitializer {
 				.then(ClientCommands.literal("ozet").executes(this::status))
 				.then(ClientCommands.literal("baslat").executes((c) -> {
 					long now = System.currentTimeMillis();
+					// The previous game's session is still being checked: that check gives the new base.
+					boolean prevCheck = config.sackCheck.previousPending && hasKey();
+					// A session still running (or stopped) goes to the history first: its coins are in Toplam,
+					// which is the sum of the saved sessions and the running one.
+					History.Session kept = null;
+					if (hasLiveSession(now)) {
+						long endedId = config.sackCheck.endedId;
+						kept = endSession(now);
+						if (prevCheck) config.sackCheck.endedId = endedId;
+					}
 					tracker.start(now);
 					resetLiveFiesta();
 					config.liveCheck = null;
-					// The previous game's session is still being checked: that check gives the new base.
-					boolean prevCheck = config.sackCheck.previousPending && hasKey();
 					if (!prevCheck) {
 						config.sackCheck.endedCoins = null;
 						config.sackCheck.endedId = 0;
@@ -337,6 +349,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 					logControl("start", now);
 					save();
 					refreshPricesAsync();
+					if (kept != null) {
+						say(c, "Önceki session geçmişe kaydedildi: "
+							+ Format.coins(Tracker.net(kept.coins, kept.breakdown, config.keyCost)) + " (" + Format.time(kept.ms) + ").");
+						if (History.needsTag(kept)) c.getSource().sendFeedback(tagReminder());
+					}
 					say(c, "Yeni session başladı. Sack ve corpse kazançları sayılıyor.");
 					if (hasKey() && !prevCheck) takeBase(c.getSource());
 					return Command.SINGLE_SUCCESS;
@@ -351,6 +368,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 				}))
 				.then(ClientCommands.literal("bitir").executes((c) -> {
 					long now = System.currentTimeMillis();
+					// Nothing to end: keep what /kazanc kontrol and Düzelt know about the last ended session.
+					if (!hasLiveSession(now)) return say(c, "Süren session yok. Yeni session için /kazanc baslat.");
 					long ms = tracker.sessionMs(now);
 					double coins = Tracker.net(tracker.sessionCoins, tracker.sessionBreakdown, config.keyCost);
 					History.Session savedRec = endSession(now);
@@ -377,6 +396,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 				}))
 				.then(ClientCommands.literal("devam").executes((c) -> {
 					long now = System.currentTimeMillis();
+					if (!hasLiveSession(now)) return say(c, "Devam edecek session yok. Yeni session için /kazanc baslat.");
 					tracker.resume(now);
 					logControl("resume", now);
 					save();
@@ -1015,8 +1035,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 		return hasKey();
 	}
 
+	/** "1.0.59+26.3", short for the menu button. */
 	public String version() {
-		return updater != null ? updater.currentVersion() : "?";
+		if (updater == null) return "?";
+		String mc = gameVersion();
+		return updater.currentVersion() + (mc == null ? "" : "+" + mc);
 	}
 
 	private boolean hasKey() {
@@ -1862,13 +1885,18 @@ public final class MiningProfitClient implements ClientModInitializer {
 			try {
 				Path waiting = updater.pending();
 				if (waiting != null) {
-					String v = Updater.versionOf(waiting);
-					mc.execute(() -> chat(Component.literal("§6[Kazanç] §rv" + v + " indirildi, oyunu kapatıp açınca yüklenecek.")));
+					String v = Updater.labelOf(waiting);
+					mc.execute(() -> chat(Component.literal("§6[Kazanç] §r" + v + " indirildi, oyunu kapatıp açınca yüklenecek.")));
 					return;
 				}
 				Updater.Release r = updater.latest();
 				if (!updater.isNewer(r.version())) return;
-				mc.execute(() -> chat(askDownload(r.version())));
+				// A jar for another Minecraft version would stop the game from starting: only tell, don't offer.
+				if (!Updater.fitsGame(r.minecraft(), gameVersion())) {
+					mc.execute(() -> chat(Component.literal("§6[Kazanç] §r" + otherGameText(r))));
+					return;
+				}
+				mc.execute(() -> chat(askDownload(r)));
 			} catch (Exception e) {
 				LOG.warn("Update check failed: {}", e.toString());
 			}
@@ -1881,11 +1909,30 @@ public final class MiningProfitClient implements ClientModInitializer {
 	 * "Yeni sürüm var ... İndirilsin mi? [Evet] [Hayır]". Clicking runs the command right away (RunCommand),
 	 * like SkyHanni's clickable chat prompts, which run their own client command on click.
 	 */
-	private Component askDownload(String version) {
-		return Component.literal("§6[Kazanç] §eYeni sürüm var: v" + version + " (sende v" + updater.currentVersion() + "). İndirilsin mi? ")
-			.append(button("§a§l[Evet]", "/kazanc update evet", "v" + version + " indirilir, oyunu kapatıp açınca yüklenir"))
+	private Component askDownload(Updater.Release r) {
+		String version = Updater.label(r.version(), r.minecraft());
+		return Component.literal("§6[Kazanç] §eYeni sürüm var: " + version + ", sende " + currentLabel() + ". İndirilsin mi? ")
+			.append(button("§a§l[Evet]", "/kazanc update evet", version + " indirilir, oyunu kapatıp açınca yüklenir"))
 			.append(Component.literal(" "))
 			.append(button("§c§l[Hayır]", "/kazanc update hayir", "İndirilmez"));
+	}
+
+	/** The running Minecraft version (26.3), or null if Fabric doesn't say. */
+	private static String gameVersion() {
+		return FabricLoader.getInstance().getModContainer("minecraft")
+			.map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse(null);
+	}
+
+	/** "v1.0.59+26.3": the running mod and game version. */
+	private String currentLabel() {
+		return Updater.label(updater.currentVersion(), gameVersion());
+	}
+
+	/** The newest release is for another Minecraft version: say so instead of offering it. */
+	private String otherGameText(Updater.Release r) {
+		return "§eYeni sürüm v" + r.version() + " Minecraft " + r.minecraft() + " için, oyunun "
+			+ gameVersion() + ". İndirilmedi (bu oyunda açılmaz). Minecraft " + r.minecraft()
+			+ " kurunca yeni jar'ı da koy. §rSende " + currentLabel() + ".";
 	}
 
 	/** Chat line after an untagged session is saved (Mito, 2026-12-19): click opens /kazanc gecmis on it. */
@@ -1911,7 +1958,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			return;
 		}
 		updating = true;
-		say(src, (confirmed ? "İndirmeye hazırlanıyor... (sende v" : "Yeni sürüm aranıyor... (sende v") + updater.currentVersion() + ")");
+		say(src, (confirmed ? "İndirmeye hazırlanıyor... Sende " : "Yeni sürüm aranıyor... Sende ") + currentLabel() + ".");
 		Minecraft mc = Minecraft.getInstance();
 		Thread t = new Thread(() -> {
 			String answer;
@@ -1919,16 +1966,18 @@ public final class MiningProfitClient implements ClientModInitializer {
 				Updater.Release r = updater.latest();
 				Path waiting = updater.pending();
 				if (!updater.isNewer(r.version())) {
-					answer = "Zaten en yeni sürüm: v" + updater.currentVersion() + ".";
+					answer = "Zaten en yeni sürüm: " + currentLabel() + ".";
+				} else if (!Updater.fitsGame(r.minecraft(), gameVersion())) {
+					answer = otherGameText(r);
 				} else if (waiting != null && Updater.compare(Updater.versionOf(waiting), r.version()) >= 0) {
-					answer = "v" + Updater.versionOf(waiting) + " zaten indirildi. §eOyunu kapatıp açınca yüklenir.";
+					answer = Updater.labelOf(waiting) + " zaten indirildi. §eOyunu kapatıp açınca yüklenir.";
 				} else if (!confirmed) {
-					mc.execute(() -> src.sendFeedback(askDownload(r.version())));
+					mc.execute(() -> src.sendFeedback(askDownload(r)));
 					answer = null;
 				} else {
-					mc.execute(() -> say(src, "v" + r.version() + " indiriliyor..."));
+					mc.execute(() -> say(src, Updater.label(r.version(), r.minecraft()) + " indiriliyor..."));
 					updater.download(r);
-					answer = "§av" + r.version() + " indirildi. §eOyunu kapatıp aç: §rkapanınca eski jar (v"
+					answer = "§a" + Updater.label(r.version(), r.minecraft()) + " indirildi. §eOyunu kapatıp aç: §rkapanınca eski jar (v"
 						+ updater.currentVersion() + ") silinir, yenisi mods klasörüne konur.";
 				}
 			} catch (Exception e) {

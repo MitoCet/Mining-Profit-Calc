@@ -1,11 +1,11 @@
 # Mining Profit Calc
 
-Hypixel SkyBlock için Minecraft **26.2 Fabric** modu. Mining yaparken kazandığın parayı sayar ve ekranda küçük bir kutuda gösterir. Sadece sohbet mesajlarını okur ve bilgi gösterir; oyunda hiçbir şeyi kendisi yapmaz.
+Hypixel SkyBlock için Minecraft **26.3 Fabric** modu. Mining yaparken kazandığın parayı sayar ve ekranda küçük bir kutuda gösterir. Sadece sohbet mesajlarını okur ve bilgi gösterir; oyunda hiçbir şeyi kendisi yapmaz.
 
 ## Kurulum
 
-1. [Fabric Loader](https://fabricmc.net/use/) (26.2) ve [Fabric API](https://modrinth.com/mod/fabric-api) kurulu olsun.
-2. [Releases](https://github.com/MitoCet/Mining-Profit-Calc/releases) sayfasından en yeni `mining-profit-calc-1.0.X.jar` dosyasını indir (X = release numarası; eski sürümün jar'ını mods klasöründen sil).
+1. [Fabric Loader](https://fabricmc.net/use/) (26.3) ve [Fabric API](https://modrinth.com/mod/fabric-api) kurulu olsun.
+2. [Releases](https://github.com/MitoCet/Mining-Profit-Calc/releases) sayfasından en yeni `mining-profit-calc-1.0.X-mc26.3.jar` dosyasını indir (X = release numarası, sondaki oyun sürümü; eski sürümün jar'ını mods klasöründen sil).
 3. Dosyayı `.minecraft/mods` klasörüne at.
 
 Sonraki sürümler için elle indirmek gerekmez: oyunda `/kazanc update` yaz. Yeni sürüm varsa sohbette "İndirilsin mi? [Evet] [Hayır]" diye sorar; sormadan indirmez. [Evet]'e basınca mod en yeni jar'ı Releases'tan indirir (boyutu ve sha256'sı kontrol edilir) ve önce `mining-profit-calc-update/` klasöründe bekletir, çünkü Windows çalışan jar'ı silmeye izin vermez. Oyunu kapatınca küçük bir yardımcı işlem oyunun kapanmasını bekler, eski jar'ı siler ve yenisini mods klasörüne koyar; oyunu tekrar açınca yeni sürüm çalışır. Eski jar silinemezse yenisi konmaz (mod iki kez yüklenip oyun açılmamazlık etmesin), bir sonraki kapanışta tekrar denenir; ne olduğu `mining-profit-calc-update/update.log` dosyasında yazar. Oyunu açıp SkyBlock'a ilk girince yeni sürüm varsa aynı soru sorulur ([Evet] deyince indirilir); `/kazanc update bildirim` bu soruyu açar/kapatır.
@@ -15,7 +15,7 @@ Sonraki sürümler için elle indirmek gerekmez: oyunda `/kazanc update` yaz. Ye
 | Komut | Ne yapar |
 | --- | --- |
 | `/kazanc help`, `/kazanc yardim` | Bütün komutları Türkçe açıklamalarıyla listeler; komutun üstüne gelince ayrıntısı çıkar, tıklayınca komut sohbete yazılır |
-| `/kazanc baslat` | Yeni session başlatır (session sıfırlanır) |
+| `/kazanc baslat` | Yeni session başlatır (süren ya da durmuş session önce geçmişe kaydedilir) |
 | `/kazanc dur` | Durdurur ve özeti sohbete yazar |
 | `/kazanc bitir` | Session'ı bitirir: durdurur, özeti sohbete yazar, geçmişe kaydeder ve session'ı sıfırlar. Session açıkken oyunu kapatınca (ya da oyun çökünce) aynısı kendiliğinden olur |
 | `/kazanc devam` | Durdurulan session'a devam eder |

@@ -42,6 +42,7 @@ jobs:
             echo "version=1.0.${last:-0}-test" >> "$GITHUB_OUTPUT"
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "minecraft=$(sed -n 's/^minecraft_version=//p' gradle.properties | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -61,5 +62,6 @@ jobs:
           tag_name: v${{ steps.ver.outputs.version }}
           # Tag the commit that was built, not whatever main points at when the release is made.
           target_commitish: ${{ steps.ver.outputs.sha }}
-          name: Mining Profit Calc ${{ steps.ver.outputs.version }}
-          files: build/libs/mining-profit-calc-${{ steps.ver.outputs.version }}.jar
+          name: Mining Profit Calc v${{ steps.ver.outputs.version }}+${{ steps.ver.outputs.minecraft }}
+          files: build/libs/mining-profit-calc-${{ steps.ver.outputs.version }}-mc${{ steps.ver.outputs.minecraft }}.jar
+          body: "Fabric • Minecraft ${{ steps.ver.outputs.minecraft }}"
