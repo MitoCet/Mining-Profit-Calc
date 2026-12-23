@@ -80,6 +80,8 @@ public final class Config {
 	public boolean mineshaftNotify = true;
 	/** Least Lapis corpses per mineshaft code as the site sent it (0 = always, -1 = never); null = default 1 for all. */
 	public java.util.Map<String, Integer> mineshaftMin;
+	/** Frozen Corpse RNG Meter, milestone and selected drop for the site (RngMeter). */
+	public RngMeter.State meter = new RngMeter.State();
 	/** What was put into the forge for that plan (ShoppingList.Placed); null = nothing yet. */
 	public ShoppingList.Placed listPlaced;
 	/**

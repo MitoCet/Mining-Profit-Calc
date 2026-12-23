@@ -110,6 +110,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		configFile = FabricLoader.getInstance().getConfigDir().resolve("mining-profit-calc.json");
 		config = Config.load(configFile);
+		rngMeter = new RngMeter(config.meter);
 		// Start with the values saved last time, so the box works at once (and offline) until the
 		// fresh ones arrive.
 		pricesFile = FabricLoader.getInstance().getConfigDir().resolve("mining-profit-calc-values.json");
@@ -196,6 +197,14 @@ public final class MiningProfitClient implements ClientModInitializer {
 					return e.getMessage();
 				}
 			},
+			// The Vanguard corpse tab asks for the RNG Meter; answered on the game's thread, which writes it.
+			"/meter", (text) -> {
+				try {
+					return Minecraft.getInstance().submit(rngMeter::answer).get(2, java.util.concurrent.TimeUnit.SECONDS);
+				} catch (Exception e) {
+					return "okunamadı";
+				}
+			},
 			"/key/pair", (text) -> keyRoute(text, (m, now) -> sitePairs(m.code(), now)),
 			"/key/paired", (text) -> keyRoute(text, (m, now) -> keyShare.result(m.code(), now)),
 			"/key/unpair", (text) -> keyRoute(text, (m, now) -> siteUnpairs(m.code())),
@@ -227,6 +236,15 @@ public final class MiningProfitClient implements ClientModInitializer {
 				storageOpen = storage;
 				ScreenEvents.remove(screen).register((s) -> {
 					if (storage.equals(storageOpen)) storageOpen = null;
+				});
+			}
+			// Frozen Corpse RNG Meter or milestones: read while open.
+			if (RngMeter.isMenu(Tracker.strip(screen.getTitle().getString()))) {
+				meterMenu = screen;
+				meterFirst = true;
+				meterLogged = false;
+				ScreenEvents.remove(screen).register((s) -> {
+					if (meterMenu == s) meterMenu = null;
 				});
 			}
 			// The Forge: what is in its slots counts for the forge plan (2/4 …) while it is open.
@@ -296,6 +314,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			if (ticks % 10 == 5) shaftTick(client);
 			// Every tick: a claimed slot is seen empty before a new job is put there.
 			if (forgeOpen && shoppingList != null && client.player != null) readForge(client.player);
+			if (meterMenu != null && client.player != null && ticks % 5 == 0) readMeter(client.player);
 			autoCheckTick(client);
 			// The menu key (Controls → Mining Profit Calc, unbound by default).
 			while (menuKey.consumeClick()) {
@@ -602,6 +621,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		for (String line : Tracker.lines(text)) {
 			config.sackCheck.onChatLine(Tracker.strip(line), now);
 			if (shoppingList != null) shoppingList.onChatLine(Tracker.strip(line));
+			if (rngMeter.onChatLine(Tracker.strip(line), now)) save();
 			boolean corpse = tracker.corpseOpen();
 			long warned = tracker.warningCount;
 			double coins = tracker.onChatLine(line, now);
@@ -700,6 +720,35 @@ public final class MiningProfitClient implements ClientModInitializer {
 		}
 		// The menu's items arrive a moment after it opens: an empty menu is not "nothing in the forge".
 		if (filled && shoppingList.onForgeMenu(forging)) save();
+	}
+
+	private RngMeter rngMeter;
+	/** The open RNG Meter or milestone menu, and whether it was not read yet since it opened. */
+	private net.minecraft.client.gui.screens.Screen meterMenu;
+	private boolean meterFirst;
+	private boolean meterLogged;
+
+	private void readMeter(LocalPlayer player) {
+		Inventory inv = player.getInventory();
+		List<RngMeter.Item> items = new java.util.ArrayList<>();
+		for (net.minecraft.world.inventory.Slot slot : player.containerMenu.slots) {
+			if (slot.container == inv || slot.getItem().isEmpty()) continue;
+			net.minecraft.world.item.component.ItemLore lore = slot.getItem().get(net.minecraft.core.component.DataComponents.LORE);
+			List<String> lines = lore == null ? List.of() : lore.lines().stream().map((l) -> Tracker.strip(l.getString())).toList();
+			items.add(new RngMeter.Item(Tracker.strip(slot.getItem().getHoverName().getString()), lines));
+		}
+		if (items.isEmpty()) return; // they arrive a moment after it opens
+		long now = System.currentTimeMillis();
+		if (config.debugLog && !meterLogged) {
+			meterLogged = true;
+			for (RngMeter.Item i : items) if (!i.lore().isEmpty()) debug.simple("meterItem " + i.name() + " | " + String.join(" | ", i.lore()), now);
+		}
+		RngMeter.Reading r = RngMeter.read(items);
+		if (rngMeter.onMenu(r, meterFirst, now)) {
+			save();
+			if (config.debugLog) debug.simple("meter " + rngMeter.answer().replace('\n', ' '), now);
+		}
+		if (r.xp() != null || r.milestone() != null) meterFirst = false;
 	}
 
 	// Mining items in the inventory at the last look (item id -> count), null = not known.
