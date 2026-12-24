@@ -31,6 +31,8 @@ import java.util.regex.Pattern;
  * - Fossil Essence from the Fossil Excavator ("EXCAVATION COMPLETE" and its reward lines): it goes to
  *   the essence storage, not to a sack or the inventory, so it is counted from that message.
  *   The other rewards are not read here (mining items count from the sacks). Mito, 2026-12-24.
+ * - Fossil Essence from fossil blocks in a Glacite Mineshaft: by the blocks broken, see
+ *   {@link FossilBlocks} and {@link #onFossilBlocks}. Mito, 2026-12-24.
  * - Frozen corpse loot ("... CORPSE LOOT!" then "REWARDS"): every priced item counts, also those
  *   that land in the inventory. Mining items from the loot also show up in the next sack message,
  *   so they are remembered for a while and taken off that sack message.
@@ -81,7 +83,6 @@ public final class Tracker {
 	private static final Pattern EXCAVATION = Pattern.compile("^EXCAVATION COMPLETE$");
 	private static final Pattern FOSSIL_ESSENCE = Pattern.compile("^Fossil Essence(?: x([\\d,]+))?$");
 	/** Looked up by id: mod-values.json has no name for essences. */
-	private static final String FOSSIL_ESSENCE_ID = "ESSENCE_FOSSIL";
 	private static final Pattern KEY_SAVED = Pattern.compile("^LUCKY! Your Resourceful perk saved your key from being consumed!$");
 
 	private final Supplier<Prices> prices;
@@ -1068,8 +1069,17 @@ public final class Tracker {
 		return excavationUntil >= now;
 	}
 
+	/** Told of all Fossil Essence that came in, also while stopped (for the API check). */
+	public java.util.function.LongConsumer essenceSeen;
+
+	/** Fossil Essence of fossil blocks broken in a mineshaft ({@link FossilBlocks} says how much). */
+	public double onFossilBlocks(long count, long now) {
+		return count <= 0 ? 0 : fossilEssence(count, now);
+	}
+
 	private double fossilEssence(double count, long now) {
-		Prices.Item item = prices.get().byId(FOSSIL_ESSENCE_ID);
+		if (essenceSeen != null) essenceSeen.accept(Math.round(count));
+		Prices.Item item = prices.get().byId(Prices.FOSSIL_ESSENCE);
 		if (!running() || item == null) return 0;
 		double coins = count * item.value();
 		if (coins <= 0) return 0;

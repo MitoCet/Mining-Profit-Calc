@@ -141,6 +141,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		if (config.sackCheck.hand == null) config.sackCheck.hand = new java.util.HashMap<>();
 		if (config.sackCheck.handPending == null) config.sackCheck.handPending = new java.util.HashMap<>();
 		tracker.corpseMining = (id, n) -> config.sackCheck.onCorpseItem(id, n);
+		tracker.essenceSeen = (n) -> config.sackCheck.onEssence(n);
 		renetChecks();
 		// A session still here means the game did not close normally (crash): end it the same way.
 		endOnExit(System.currentTimeMillis(), true);
@@ -155,7 +156,16 @@ public final class MiningProfitClient implements ClientModInitializer {
 
 		// [Sacks] messages can be hidden from chat (/kazanc sackmesaj, idea from Skysoft's 'Hide Sacks
 		// Messages', github.com/Akinsoft/Skysoft, LGPL-3.0): they are still read, from GAME_CANCELED.
-		ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> overlay || !hiddenSackMessage(message));
+		// The text above the hotbar (overlay) is read here, before another mod can shorten it.
+		ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
+			if (overlay) countFossil(fossilBlocks.onActionBar(message.getString()));
+			return overlay || !hiddenSackMessage(message);
+		});
+		// Fossil blocks in a mineshaft; PASS: the player's click is left as it is.
+		net.fabricmc.fabric.api.event.player.AttackBlockCallback.EVENT.register((player, world, hand, pos, side) -> {
+			if (world.isClientSide()) fossilWatch.onAttack(world, pos);
+			return net.minecraft.world.InteractionResult.PASS;
+		});
 		ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
 			if (!overlay) onMessage(message);
 		});
@@ -309,6 +319,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		});
 		// Save every 30 seconds while running, so a crash loses little.
 		ClientTickEvents.END_CLIENT_TICK.register((client) -> {
+			fossilWatch.onTick(client);
 			// Look at the inventory twice a second: items put from it into the sacks are not earnings.
 			if (ticks % 10 == 0) readInventory(client);
 			if (ticks % 10 == 5) shaftTick(client);
@@ -655,6 +666,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		if (client.level != lastLevel) {
 			lastLevel = client.level;
 			tracker.onWorldChange(System.currentTimeMillis());
+			fossilBlocks.reset();
 			config.sackCheck.onWorldChange(System.currentTimeMillis());
 			lastMining = null;
 			if (config.debugLog) debug.simple("world", System.currentTimeMillis());
@@ -922,6 +934,22 @@ public final class MiningProfitClient implements ClientModInitializer {
 	 * Twice a second: in a new world, look for a mineshaft code on the scoreboard; once found, wait
 	 * until the Frozen Corpses tab lines stay the same for 1.5 s (at most 10 s), then tell once.
 	 */
+	private final FossilBlocks fossilBlocks = new FossilBlocks();
+	private final FossilWatch fossilWatch = new FossilWatch(this::onFossilBreak);
+
+	/** Fossil blocks went by the player's mining; quartz outside a mineshaft is not a fossil. */
+	private void onFossilBreak(int count) {
+		if (Mineshaft.codeFromSidebar(sidebarLines(Minecraft.getInstance())) == null) return;
+		countFossil(fossilBlocks.onBreak(count));
+	}
+
+	private void countFossil(long essence) {
+		if (essence <= 0) return;
+		long now = System.currentTimeMillis();
+		double coins = tracker.onFossilBlocks(essence, now);
+		if (config.debugLog) debug.fossil(essence, fossilBlocks.toString(), coins, now);
+	}
+
 	private void shaftTick(Minecraft client) {
 		if (client.player == null || client.level == null) return;
 		if (client.level != shaftLevel) {
@@ -1974,7 +2002,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 				HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
 				noteKey(key, KeyCheck.result(res.statusCode(), res.body()));
 				readProfile(res.body(), uuid);
-				counts = SackCheck.parseSacks(res.body(), uuid);
+				counts = SackCheck.parseCounts(res.body(), uuid);
 				error = null;
 			} catch (IllegalStateException e) {
 				counts = null;

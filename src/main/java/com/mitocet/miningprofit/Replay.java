@@ -86,6 +86,7 @@ public final class Replay {
 					for (JsonElement e : o.getAsJsonArray("hovers")) hovers.add(e.getAsString());
 					got = t.onSackMessage(hovers, now);
 				}
+				case "fossil" -> got = t.onFossilBlocks(o.get("count").getAsLong(), now);
 				case "chat" -> got = t.onChatLine(o.get("line").getAsString(), now);
 				default -> {
 					continue;
