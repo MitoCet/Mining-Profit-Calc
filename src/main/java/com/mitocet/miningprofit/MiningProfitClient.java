@@ -111,6 +111,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 		configFile = FabricLoader.getInstance().getConfigDir().resolve("mining-profit-calc.json");
 		config = Config.load(configFile);
 		rngMeter = new RngMeter(config.meter);
+		corpseLog = new CorpseLog(FabricLoader.getInstance().getConfigDir().resolve("mining-profit-calc-corpses.json"));
+		corpseLog.importOld(FabricLoader.getInstance().getGameDir(), System.currentTimeMillis());
 		// Start with the values saved last time, so the box works at once (and offline) until the
 		// fresh ones arrive.
 		pricesFile = FabricLoader.getInstance().getConfigDir().resolve("mining-profit-calc-values.json");
@@ -215,6 +217,14 @@ public final class MiningProfitClient implements ClientModInitializer {
 					return "okunamadı";
 				}
 			},
+			// Its "Corpse kârlarım" asks for the corpses opened.
+			"/corpses", (text) -> {
+				try {
+					return Minecraft.getInstance().submit(() -> corpseLog.answer(text)).get(2, java.util.concurrent.TimeUnit.SECONDS);
+				} catch (Exception e) {
+					return "okunamadı";
+				}
+			},
 			"/key/pair", (text) -> keyRoute(text, (m, now) -> sitePairs(m.code(), now)),
 			"/key/paired", (text) -> keyRoute(text, (m, now) -> keyShare.result(m.code(), now)),
 			"/key/unpair", (text) -> keyRoute(text, (m, now) -> siteUnpairs(m.code())),
@@ -314,6 +324,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		// Closing the game ends the session like /kazanc bitir; the next join tells about it (no new session).
 		ClientLifecycleEvents.CLIENT_STOPPING.register((client) -> {
 			endOnExit(System.currentTimeMillis(), false);
+			corpseLog.close(System.currentTimeMillis());
 			save();
 			updater.onGameClosing();
 		});
@@ -632,6 +643,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			config.sackCheck.onChatLine(Tracker.strip(line), now);
 			if (shoppingList != null) shoppingList.onChatLine(Tracker.strip(line));
 			if (rngMeter.onChatLine(Tracker.strip(line), now)) save();
+			corpseLog.onChatLine(Tracker.strip(line), prices, now);
 			boolean corpse = tracker.corpseOpen();
 			long warned = tracker.warningCount;
 			double coins = tracker.onChatLine(line, now);
@@ -734,6 +746,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	}
 
 	private RngMeter rngMeter;
+	private CorpseLog corpseLog;
 	/** The open RNG Meter or milestone menu, and whether it was not read yet since it opened. */
 	private net.minecraft.client.gui.screens.Screen meterMenu;
 	private boolean meterFirst;
