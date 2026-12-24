@@ -335,7 +335,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 				// The shopping list's sacks and storage come from the API once per game.
 				if (!listBaseAsked && shoppingList != null && config.listVisible && hasKey()) {
 					listBaseAsked = true;
-					loadListBase(null);
+					loadListBase(null, false);
 				}
 				if (revalueNote != null) {
 					chat(Component.literal(revalueNote));
@@ -389,8 +389,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 							+ Format.coins(Tracker.net(kept.coins, kept.breakdown, config.corpses())) + " (" + Format.time(kept.ms) + ").");
 						if (History.needsTag(kept)) c.getSource().sendFeedback(tagReminder());
 					}
-					say(c, "Yeni session başladı. Sack ve corpse kazançları sayılıyor.");
-					if (hasKey() && !prevCheck) takeBase(c.getSource());
+					done(c, "Yeni session başladı.");
+					if (hasKey() && !prevCheck) takeBase(c.getSource(), fromMenu ? null : BASE_TAKEN);
 					return Command.SINGLE_SUCCESS;
 				}))
 				.then(ClientCommands.literal("dur").executes((c) -> {
@@ -398,6 +398,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 					tracker.stop(now);
 					logControl("stop", now);
 					save();
+					if (fromMenu) return Command.SINGLE_SUCCESS;
 					status(c);
 					return say(c, "Durduruldu. Devam etmek için /kazanc devam, yeni session için /kazanc baslat.");
 				}))
@@ -435,7 +436,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 					tracker.resume(now);
 					logControl("resume", now);
 					save();
-					return say(c, "Session devam ediyor.");
+					return done(c, "Session devam ediyor.");
 				}))
 				.then(ClientCommands.literal("sifirla").executes((c) -> {
 					// Asks first, in the history menu (Mito: deleting all needs a yes).
@@ -462,27 +463,27 @@ public final class MiningProfitClient implements ClientModInitializer {
 				.then(ClientCommands.literal("sekme").executes((c) -> {
 					config.sessionTab = !config.sessionTab;
 					save();
-					return say(c, "Kutuda " + (config.sessionTab ? "Session" : "Toplam") + " gösteriliyor.");
+					return done(c, "Kutuda " + (config.sessionTab ? "Session" : "Toplam") + " gösteriliyor.");
 				}))
 				.then(ClientCommands.literal("gizle").executes((c) -> {
 					config.showStopped = false;
 					save();
-					return say(c, "Kutu sadece session çalışırken görünecek.");
+					return done(c, "Kutu sadece session çalışırken görünecek.");
 				}))
 				.then(ClientCommands.literal("goster").executes((c) -> {
 					config.showStopped = true;
 					save();
-					return say(c, "Kutu session durmuşken de görünecek. Gizlemek için /kazanc gizle.");
+					return done(c, "Kutu session durmuşken de görünecek.");
 				}))
 				.then(ClientCommands.literal("buyuk").executes((c) -> {
 					config.big = true;
 					save();
-					return say(c, "Kutu büyük: kazanç başlıklara ayrılmış. Başlığa tıklayınca (T ile) açılır.");
+					return done(c, "Kutu büyük.");
 				}))
 				.then(ClientCommands.literal("kucuk").executes((c) -> {
 					config.big = false;
 					save();
-					return say(c, "Kutu küçük: sadece kazanç ve saatlik.");
+					return done(c, "Kutu küçük.");
 				}))
 				.then(ClientCommands.literal("kayit").executes((c) -> {
 					config.debugLog = !config.debugLog;
@@ -492,10 +493,9 @@ public final class MiningProfitClient implements ClientModInitializer {
 						lastInventoryLogged = null;
 						if (pricesJson != null) debug.prices(pricesJson, now);
 						if (tracker.running()) debug.simple("start", now);
-						return say(c, "Kayıt açık: okunan mesajlar " + debug.file().getFileName()
-							+ " dosyasına (config klasörü) yazılıyor. Kapatmak için /kazanc kayit.");
+						return done(c, "Hata kaydı açık (config/" + debug.file().getFileName() + ").");
 					}
-					return say(c, "Kayıt kapalı. Uyarılar yine de dosyaya yazılır.");
+					return done(c, "Hata kaydı kapalı.");
 				}))
 				.then(ClientCommands.literal("uyari").executes((c) -> {
 					if (tracker.warnings.isEmpty()) return say(c, "Bu session'da uyarı yok.");
@@ -506,11 +506,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 				.then(ClientCommands.literal("corpse")
 					.executes((c) -> say(c, paidCorpsesText()))
 					.then(ClientCommands.argument("tur", com.mojang.brigadier.arguments.StringArgumentType.word()).executes((c) ->
-						say(c, corpseCommand(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "tur").toLowerCase(java.util.Locale.ROOT))))))
+						done(c, corpseCommand(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "tur").toLowerCase(java.util.Locale.ROOT))))))
 				.then(ClientCommands.literal("anahtar").executes((c) -> {
-					return say(c, toggleKeyCost());
+					return done(c, toggleKeyCost());
 				}))
-				.then(ClientCommands.literal("sackmesaj").executes((c) -> say(c, toggleSackMessages())))
+				.then(ClientCommands.literal("sackmesaj").executes((c) -> done(c, toggleSackMessages())))
 				.then(ClientCommands.literal("bosta")
 					.executes((c) -> say(c, config.idleSeconds > 0
 						? config.idleSeconds + " sn kazanç gelmezse süre durur, ilk kazançta devam eder. Değiştirmek için /kazanc bosta <sn> (0 = hiç durmasın)."
@@ -519,7 +519,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 						config.idleSeconds = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "sn");
 						tracker.idleMs = config.idleSeconds * 1000L;
 						save();
-						return say(c, config.idleSeconds > 0
+						return done(c, config.idleSeconds > 0
 							? config.idleSeconds + " sn kazanç gelmezse süre durur."
 							: "Boşta süre durmayacak.");
 					})))
@@ -534,7 +534,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 							config.apiKeySetAt = 0;
 							config.apiKeyRemovedAt = System.currentTimeMillis();
 							save();
-							return say(c, "API anahtarı silindi." + (config.sitePairs == null || config.sitePairs.isEmpty() ? "" : " Sitedeki duruyor; yeni bir anahtar girilince yine eşitlenir."));
+							return done(c, "API anahtarı silindi." + (config.sitePairs == null || config.sitePairs.isEmpty() ? "" : " Sitedeki duruyor; yeni bir anahtar girilince yine eşitlenir."));
 						}
 						// The [Ver] / [Verme] buttons of the site's question (see askPair).
 						java.util.regex.Matcher site = SITE_ANSWER.matcher(key);
@@ -543,7 +543,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 						config.apiKey = key;
 						config.apiKeyRemovedAt = 0;
 						save();
-						say(c, "API anahtarı kaydedildi, deneniyor...");
+						done(c, "API anahtarı kaydedildi, deneniyor...");
 						tryKey(c.getSource());
 						return Command.SINGLE_SUCCESS;
 					})))
@@ -551,7 +551,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 					if (!hasKey()) return say(c, "Önce API anahtarını gir: /kazanc api <anahtar>");
 					if (!config.sackCheck.hasBase()) {
 						say(c, "Karşılaştırma için başlangıç sayısı yoktu, şimdi alınıyor. Biraz kazdıktan sonra tekrar /kazanc kontrol yaz.");
-						takeBase(c.getSource());
+						takeBase(c.getSource(), BASE_TAKEN);
 						return Command.SINGLE_SUCCESS;
 					}
 					check(c.getSource(), false);
@@ -573,28 +573,26 @@ public final class MiningProfitClient implements ClientModInitializer {
 						if (!arg.equals("bildirim")) return say(c, "Kullanım: /kazanc update (yeni sürüm var mı bakar, indirmeden önce sorar) ya da /kazanc update bildirim (açılışta haber vermeyi aç/kapa).");
 						config.updateNotify = !config.updateNotify;
 						save();
-						return say(c, config.updateNotify
-							? "Oyun açılınca yeni sürüm varsa indirilsin mi diye sorulacak."
-							: "Açılışta yeni sürüm sorusu kapalı. /kazanc update ile yine bakabilirsin.");
+						return done(c, "Güncelleme haberi " + (config.updateNotify ? "açık." : "kapalı."));
 					})))
 				.then(ClientCommands.literal("forge")
 					.executes((c) -> listToggle(c))
 					.then(ClientCommands.argument("islem", com.mojang.brigadier.arguments.StringArgumentType.word()).executes((c) ->
 						listCommand(c, com.mojang.brigadier.arguments.StringArgumentType.getString(c, "islem").toLowerCase(java.util.Locale.ROOT)))))
 				.then(ClientCommands.literal("mineshaft")
-					.executes((c) -> say(c, toggleMineshaft()))
+					.executes((c) -> done(c, toggleMineshaft()))
 					.then(ClientCommands.argument("islem", com.mojang.brigadier.arguments.StringArgumentType.word()).executes((c) ->
 						say(c, mineshaftCommand(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "islem").toLowerCase(java.util.Locale.ROOT))))))
 				.then(ClientCommands.literal("gemrehber")
-					.executes((c) -> say(c, toggleGemGuide()))
+					.executes((c) -> done(c, toggleGemGuide()))
 					.then(ClientCommands.argument("islem", com.mojang.brigadier.arguments.StringArgumentType.word()).executes((c) ->
-						say(c, gemGuideCommand(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "islem").toLowerCase(java.util.Locale.ROOT))))))
+						done(c, gemGuideCommand(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "islem").toLowerCase(java.util.Locale.ROOT))))))
 				.then(ClientCommands.literal("help").executes(this::help))
 				.then(ClientCommands.literal("yardim").executes(this::help))
 				.then(ClientCommands.literal("fiyat").executes((c) -> {
 					FabricClientCommandSource src = c.getSource();
 					refreshPricesAsync((err) -> say(src, err == null ? prices.doneText(System.currentTimeMillis()) : "§cFiyatlar alınamadı (" + err + "). Eski fiyatlarla devam ediliyor."));
-					return say(c, "Fiyatlar siteden yeniden alınıyor.");
+					return done(c, "Fiyatlar siteden yeniden alınıyor.");
 				}))
 		));
 	}
@@ -857,6 +855,19 @@ public final class MiningProfitClient implements ClientModInitializer {
 		return Command.SINGLE_SUCCESS;
 	}
 
+	/** True while a button of the /kazanc menu runs its command (Fabric runs it before sendCommand returns). */
+	private boolean fromMenu;
+
+	/**
+	 * Confirms a change in chat, only when the command was typed: the menu's buttons already show
+	 * the new value (Mito, 2026-12-24). Results and errors use {@link #say}, they are always written.
+	 */
+	private int done(CommandContext<FabricClientCommandSource> c, String text) {
+		if (!fromMenu) return say(c, text);
+		lastSrc = c.getSource();
+		return Command.SINGLE_SUCCESS;
+	}
+
 	// ---------- Glacite Mineshaft check (/kazanc mineshaft) ----------
 	private net.minecraft.client.multiplayer.ClientLevel shaftLevel;
 	private String shaftCode;
@@ -870,9 +881,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	private String toggleMineshaft() {
 		config.mineshaftNotify = !config.mineshaftNotify;
 		save();
-		return config.mineshaftNotify
-			? "Mineshaft bildirimi açık: girince türü ve Lapis corpse sayısı, kazmaya değer mi yazılır."
-			: "Mineshaft bildirimi kapalı.";
+		return "Mineshaft bildirimi " + (config.mineshaftNotify ? "açık." : "kapalı.");
 	}
 
 	private String mineshaftCommand(String op) {
@@ -987,8 +996,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 		if (shoppingList == null) return say(c, "Yüklü liste yok. Sitede Forge planı sekmesi → 'Mod için kopyala', sonra /kazanc forge yukle.");
 		config.listVisible = !config.listVisible;
 		save();
-		if (config.listVisible && !shoppingList.baseLoaded && hasKey()) loadListBase(c.getSource());
-		return say(c, config.listVisible ? "Liste solda gösteriliyor. Envanteri (E) ya da bir menüyü açınca menünün soluna yapışır, satırlara oradan tıklayabilirsin." : "Liste gizlendi. /kazanc forge ile tekrar açılır.");
+		if (config.listVisible && !shoppingList.baseLoaded && hasKey()) loadListBase(c.getSource(), !fromMenu);
+		return done(c, config.listVisible ? "Forge listesi gösteriliyor." : "Forge listesi gizlendi (/kazanc forge ile açılır).");
 	}
 
 	private int listCommand(CommandContext<FabricClientCommandSource> c, String op) {
@@ -1012,15 +1021,15 @@ public final class MiningProfitClient implements ClientModInitializer {
 				config.listVisible = true;
 				save();
 				say(c, "Forge planı yüklendi: " + l.rows.size() + " satır. Liste solda; envanteri (E) ya da bir menüyü açınca menünün soluna yapışır, satırlara oradan tıkla.");
-				if (hasKey()) loadListBase(c.getSource());
+				if (hasKey()) loadListBase(c.getSource(), true);
 				else say(c, "§eAPI anahtarı yok (/kazanc api): sack ve storage sayılamaz, sadece envanter sayılır.");
 				return Command.SINGLE_SUCCESS;
 			}
 			case "yenile" -> {
 				if (shoppingList == null) return say(c, "Yüklü liste yok.");
 				if (!hasKey()) return say(c, "§cAPI anahtarı yok (/kazanc api).");
-				loadListBase(c.getSource());
-				return say(c, "Sack ve storage sayıları API'den yeniden alınıyor.");
+				loadListBase(c.getSource(), true);
+				return done(c, "Sack ve storage sayıları API'den yeniden alınıyor.");
 			}
 			case "sil" -> {
 				shoppingList = null;
@@ -1028,18 +1037,18 @@ public final class MiningProfitClient implements ClientModInitializer {
 				config.listPlaced = null;
 				config.listVisible = false;
 				save();
-				return say(c, "Liste silindi.");
+				return done(c, "Liste silindi.");
 			}
 			case "goster", "göster" -> {
 				if (shoppingList == null) return say(c, "Yüklü liste yok.");
 				config.listVisible = true;
 				save();
-				return say(c, "Liste gösteriliyor.");
+				return done(c, "Liste gösteriliyor.");
 			}
 			case "gizle" -> {
 				config.listVisible = false;
 				save();
-				return say(c, "Liste gizlendi.");
+				return done(c, "Liste gizlendi.");
 			}
 			default -> {
 				return say(c, "Kullanım: /kazanc forge (aç/kapa), /kazanc forge yukle | yenile | sil");
@@ -1060,8 +1069,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 		}
 	}
 
-	/** Sacks and storage for the shopping list from the Hypixel API ({@code src} null = quiet). */
-	private void loadListBase(FabricClientCommandSource src) {
+	/** Sacks and storage for the shopping list from the Hypixel API ({@code src} null = quiet; {@code tellDone} false = only errors in chat). */
+	private void loadListBase(FabricClientCommandSource src, boolean tellDone) {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
 		ShoppingList list = shoppingList;
@@ -1091,7 +1100,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			mc.execute(() -> {
 				if (s != null) {
 					list.setBase(s, st);
-					if (src != null) src.sendFeedback(Component.literal("§6[Kazanç] §rListe: sack ve storage sayıları API'den alındı" + (st.isEmpty() ? " (storage gelmedi, açınca okunur)." : ".")));
+					if (src != null && tellDone) src.sendFeedback(Component.literal("§6[Kazanç] §rListe: sack ve storage sayıları API'den alındı" + (st.isEmpty() ? " (storage gelmedi, açınca okunur)." : ".")));
 				} else if (src != null) src.sendFeedback(Component.literal("§6[Kazanç] §c" + e));
 				else LOG.warn("Shopping list base: {}", e);
 			});
@@ -1101,7 +1110,6 @@ public final class MiningProfitClient implements ClientModInitializer {
 	}
 
 	// ---------- sack check against the Hypixel API ----------
-	/** A button in the /kazanc menu: runs /kazanc <sub> as if typed (Fabric runs it on the client). */
 	/** A gem row of the Gemstones Sack guide: Hypixel's recipe search for that gem shows all its tiers. */
 	public void gemClick(GemGuide.Plan p) {
 		Minecraft mc = Minecraft.getInstance();
@@ -1112,9 +1120,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	private String toggleGemGuide() {
 		config.gemGuide = !config.gemGuide;
 		save();
-		return config.gemGuide
-			? "Gemstone rehberi açık: Gemstones Sack'i açınca menünün üstünde görünür."
-			: "Gemstone rehberi kapalı. Geri açmak için /kazanc gemrehber.";
+		return config.gemGuide ? "Gemstone rehberi açık." : "Gemstone rehberi kapalı (/kazanc gemrehber ile açılır).";
 	}
 
 	/** /kazanc gemrehber yer: back to the default place (above the sack menu) and size. */
@@ -1124,12 +1130,23 @@ public final class MiningProfitClient implements ClientModInitializer {
 		config.gemY = null;
 		config.gemScale = 1f;
 		save();
-		return "Gemstone rehberi varsayılan yerine (sack menüsünün üstü) ve boyutuna döndü.";
+		return "Gemstone rehberi varsayılan yerine döndü.";
 	}
 
+	/** Runs /kazanc <sub> as if typed (Fabric runs it on the client). */
 	public void runCommand(String sub) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player != null) mc.player.connection.sendCommand("kazanc " + sub);
+	}
+
+	/** A button in the /kazanc menu: the same command, without confirming the change in chat (see {@link #done}). */
+	public void runFromMenu(String sub) {
+		fromMenu = true;
+		try {
+			runCommand(sub);
+		} finally {
+			fromMenu = false;
+		}
 	}
 
 	public boolean hasApiKey() {
@@ -1149,7 +1166,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 
 	/** Tries the key just saved; with no base yet, the answer becomes the base. */
 	private void tryKey(FabricClientCommandSource src) {
-		if (!config.sackCheck.hasBase()) takeBase(src);
+		if (!config.sackCheck.hasBase()) takeBase(src, "Anahtar çalışıyor.");
 		else fetchSacks(src, (counts) -> say(src, "Anahtar çalışıyor."));
 	}
 
@@ -1294,12 +1311,14 @@ public final class MiningProfitClient implements ClientModInitializer {
 		src.sendFeedback(Component.literal("§6[Kazanç] §r" + text));
 	}
 
-	/** Takes the API's sack counts as the new base of the check. */
-	private void takeBase(FabricClientCommandSource src) {
+	private static final String BASE_TAKEN = "Sack sayıları API'den alındı, kontrol bunlarla karşılaştırır.";
+
+	/** Takes the API's sack counts as the new base of the check, then says {@code done} (null = nothing); errors are always said. */
+	private void takeBase(FabricClientCommandSource src, String done) {
 		fetchSacks(src, (counts) -> {
 			config.sackCheck.setBase(counts, System.currentTimeMillis());
 			save();
-			say(src, "Sack sayıları API'den alındı; /kazanc bitir'de (ya da /kazanc kontrol ile) modun okuduğuyla karşılaştırılacak.");
+			if (done != null) say(src, done);
 		});
 	}
 
@@ -1617,8 +1636,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 		config.hideSackMessages = !config.hideSackMessages;
 		save();
 		return config.hideSackMessages
-			? "[Sacks] mesajları artık sohbette görünmüyor, mod yine okuyor. Geri açmak için /kazanc sackmesaj."
-			: "[Sacks] mesajları sohbette görünüyor.";
+			? "[Sacks] mesajları gizli (mod yine okuyor)."
+			: "[Sacks] mesajları görünür.";
 	}
 
 	/** Flips counting the loot of a paid corpse type (/kazanc corpse <tür> and its button in the menus). */
@@ -1645,13 +1664,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 	}
 
 	private String paidCorpsesText() {
-		StringBuilder on = new StringBuilder();
+		StringBuilder on = new StringBuilder("Lapis");
 		for (String type : Breakdown.PAID) {
-			if (config.paidCorpses().contains(type)) on.append(on.isEmpty() ? "" : ", ").append(Breakdown.title(type));
+			if (config.paidCorpses().contains(type)) on.append(", ").append(Breakdown.title(type));
 		}
-		if (on.isEmpty()) return "Paralı corpse loot'u sayılmıyor, sadece Lapis. Değiştirmek için /kazanc corpse tungsten, umber, vanguard ya da hepsi.";
-		return "Loot'u sayılan paralı corpse'lar: " + on + " (Lapis hep sayılır). Anahtarları " + (config.keyCost ? "düşülüyor" : "düşülmüyor")
-			+ " (/kazanc anahtar). Değiştirmek için /kazanc corpse tungsten, umber, vanguard, hepsi ya da yok.";
+		return "Loot'u sayılan corpse'lar: " + on + ".";
 	}
 
 	/** Flips taking the keys off (/kazanc anahtar and its button in the menus). Without paid corpse loot there is nothing to take off. */
@@ -1660,21 +1677,15 @@ public final class MiningProfitClient implements ClientModInitializer {
 		config.paidCorpses = new java.util.HashSet<>(config.paidCorpses()); // keep them on when they still followed the old single setting
 		config.keyCost = !config.keyCost;
 		save();
-		return config.keyCost
-			? "Sayılan paralı corpse'ların anahtarı kazançtan düşülüyor (büyük kutuda Corpse Loot altında). Kapatmak için /kazanc anahtar."
-			: "Anahtar fiyatı düşülmüyor, paralı corpse loot'u sayılmaya devam ediyor. Loot'u da saymamak için /kazanc corpse.";
+		return "Anahtar fiyatı kazançtan " + (config.keyCost ? "düşülüyor." : "düşülmüyor.");
 	}
 
 	public void menuTogglePaidCorpse(String type) {
-		String msg = togglePaidCorpse(type);
-		FabricClientCommandSource src = menuSource();
-		if (src != null) say(src, msg);
+		togglePaidCorpse(type);
 	}
 
 	public void menuToggleKeyCost() {
-		String msg = toggleKeyCost();
-		FabricClientCommandSource src = menuSource();
-		if (src != null) say(src, msg);
+		toggleKeyCost();
 	}
 
 	private static String noLiveTagText() {
@@ -1817,10 +1828,6 @@ public final class MiningProfitClient implements ClientModInitializer {
 	public void menuToggleAutoFix() {
 		config.autoFix = !config.autoFix;
 		save();
-		FabricClientCommandSource src = menuSource();
-		if (src != null) say(src, config.autoFix
-			? "Oto düzelt açık: kontrolde bulunan eksikler kendiliğinden eklenir, sunucu değişiminden ~3 dk sonra kontrol kendiliğinden yapılır."
-			: "Oto düzelt kapalı: eksikler sadece /kazanc gecmis'te Düzelt'e basınca eklenir.");
 	}
 
 	public void menuCheck() {

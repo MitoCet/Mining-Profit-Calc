@@ -90,13 +90,13 @@ public final class Hud {
 				// With key costs on, Corpse Loot shows what is left after the keys.
 				boolean keys = cat.equals(Breakdown.CORPSE) && bd.keyText() != null;
 				double total = bd.total(cat) - (keys ? bd.keyCoins : 0);
-				lines.add(new Line((open ? "▼ " : "▶ ") + cat + " · " + Format.coins(total), HEAD, cat));
+				lines.add(new Line((open ? "▼ " : "▶ ") + cat + " · " + Format.coinsRed(total), HEAD, cat));
 				if (open && cat.equals(Breakdown.CORPSE)) {
 					// Corpse Loot opens into corpse types, each opened with its own click.
 					for (Breakdown.CorpseGroup c : raw.corpseGroups(cfg.corpses())) {
 						String key = "corpse:" + c.cat();
 						boolean typeOpen = cfg.open.contains(key);
-						lines.add(new Line("  " + (typeOpen ? "▼ " : "▶ ") + c.title() + " · " + Format.coins(c.coins()), HEAD, key));
+						lines.add(new Line("  " + (typeOpen ? "▼ " : "▶ ") + c.title() + " · " + Format.coinsRed(c.coins()), HEAD, key));
 						if (!typeOpen) continue;
 						for (Map.Entry<String, Breakdown.Row> r : c.loot().rows(Breakdown.CORPSE)) {
 							lines.add(new Line("    " + Breakdown.rowText(r.getKey(), r.getValue()), TEXT, null));
@@ -110,8 +110,8 @@ public final class Hud {
 				}
 			}
 		}
-		lines.add(new Line("Kazanç: " + Format.coins(coins), GOOD, null));
-		lines.add(new Line("Saatlik: " + Format.coins(Tracker.perHour(coins, ms)) + "/sa", TEXT, null));
+		lines.add(new Line("Kazanç: " + Format.coins(coins), Format.loss(coins) ? BAD : GOOD, null));
+		lines.add(new Line("Saatlik: " + Format.coins(Tracker.perHour(coins, ms)) + "/sa", Format.loss(coins) ? BAD : TEXT, null));
 		if (!mod.prices().loaded()) lines.add(new Line("Fiyatlar yükleniyor…", MUTED, null));
 		else if (t.idle(now)) lines.add(new Line("⏸ Boşta, süre durdu · " + Format.time(ms), MUTED, null));
 		else lines.add(new Line((t.running() ? "● " : "■ Durdu · ") + Format.time(ms), t.running() ? TEXT : MUTED, null));

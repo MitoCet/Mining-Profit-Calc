@@ -303,7 +303,7 @@ public final class Breakdown {
 			if (!u.isEmpty()) sb.append(' ').append(u);
 			first = false;
 		}
-		return sb.append(" · ").append(Format.coins(r.coins)).toString();
+		return sb.append(" · ").append(Format.coinsRed(r.coins)).toString();
 	}
 
 	// ---------- where a mining item goes ----------

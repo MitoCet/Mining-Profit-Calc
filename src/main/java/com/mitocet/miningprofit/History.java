@@ -525,6 +525,11 @@ public final class History {
 		static Line kv(String text, String right, int rightColor) {
 			return new Line(text, right, TEXT, rightColor);
 		}
+
+		/** Coins on the right, a loss in red (Mito, 2026-12-24). */
+		static Line money(String text, double coins, int color) {
+			return kv(text, Format.count(coins), Format.loss(coins) ? BAD : color);
+		}
 	}
 
 	/** List color of a check state. */
@@ -546,8 +551,8 @@ public final class History {
 		out.add(Line.of(title, HEAD));
 		out.add(new Line("Yöntem: " + (s.tag != null && !s.tag.isEmpty() ? "§d" + s.tag : "§7etiket yok (Etiket butonu)"), "", TEXT, TEXT));
 		out.add(new Line(fiestaText(s), "", TEXT, TEXT, FIESTA_CLICK));
-		out.add(Line.kv("Kazanç", Format.count(coins), GOOD));
-		out.add(Line.kv("Saatlik", Format.count(Tracker.perHour(coins, s.ms)), TEXT));
+		out.add(Line.money("Kazanç", coins, GOOD));
+		out.add(Line.money("Saatlik", Tracker.perHour(coins, s.ms), TEXT));
 		out.add(Line.of("", TEXT));
 		out.add(Line.of("Ne kazandım", HEAD));
 		List<String> cats = bd.categories();
@@ -555,15 +560,15 @@ public final class History {
 		for (String cat : cats) {
 			if (cat.equals(Breakdown.CORPSE)) {
 				// Per corpse type, each with the keys taken off, like the big box.
-				out.add(Line.kv(cat, Format.count(bd.total(cat) - bd.keyCoins), GOOD));
+				out.add(Line.money(cat, bd.total(cat) - bd.keyCoins, GOOD));
 				for (Breakdown.CorpseGroup g : s.breakdown.corpseGroups(corpses)) {
-					out.add(Line.kv("  " + g.title(), Format.count(g.coins()), GOOD));
+					out.add(Line.money("  " + g.title(), g.coins(), GOOD));
 					for (Map.Entry<String, Breakdown.Row> r : g.loot().rows(cat)) out.add(Line.of("    " + Breakdown.rowText(r.getKey(), r.getValue()), MUTED));
 					if (g.loot().keyText() != null) out.add(Line.of("    " + g.loot().keyText(), BAD));
 				}
 				continue;
 			}
-			out.add(Line.kv(cat, Format.count(bd.total(cat)), GOOD));
+			out.add(Line.money(cat, bd.total(cat), GOOD));
 			for (Map.Entry<String, Breakdown.Row> r : bd.rows(cat)) out.add(Line.of("  " + Breakdown.rowText(r.getKey(), r.getValue()), MUTED));
 		}
 		out.add(Line.of("", TEXT));
@@ -574,7 +579,7 @@ public final class History {
 			return out;
 		}
 		out.add(Line.kv("Kontrol zamanı", clock(c.at), MUTED));
-		out.add(Line.kv("Mod saydı", Format.count(c.modCoins), TEXT));
+		out.add(Line.money("Mod saydı", c.modCoins, TEXT));
 		if (c.items.isEmpty()) {
 			out.add(Line.of("  ✔ Sack ile aynı (" + c.matched + " item tutuyor)", GOOD));
 		} else {

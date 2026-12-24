@@ -43,7 +43,7 @@ Büyük kutuda kazanç başlıklara ayrılır: Gemstone, Dwarven Metal (Mithril,
 
 ### Ayar menüsü (`/kazanc`)
 
-`/kazanc` yazınca (ya da atadığın tuşa basınca) bir menü açılır: üstte Session ve Toplam özeti, altında her komutun ve ayarın butonu. Session: Başlat, Durdur/Devam, Bitir, Geçmiş, Sack kontrolü, Uyarılar, Özeti sohbete yaz. Kutu ve sayım: kutu boyu, sekme, durmuşken kutu, Anahtarı düş, Oto düzelt, Boşta durma (−/+ 30 sn). Paralı corpse loot'u: Tungsten, Umber, Vanguard ayrı ayrı. API ve diğer: API anahtarı kutusu (yapıştır, Kaydet / Sil), Fiyatları yenile, Güncelle, Güncelleme haberi, Hata kaydı, Yardım, Sack mesajları; en altta Hepsini sil ve Kapat. Butonlar aynı `/kazanc` komutlarını çalıştırır, cevapları sohbete yazılır; fareyi butonun üstünde tutunca ne yaptığı çıkar. Komutlar da aynen çalışır.
+`/kazanc` yazınca (ya da atadığın tuşa basınca) bir menü açılır: üstte Session ve Toplam özeti, altında her komutun ve ayarın butonu. Session: Başlat, Durdur/Devam, Bitir, Geçmiş, Sack kontrolü, Uyarılar, Özeti sohbete yaz. Kutu ve sayım: kutu boyu, sekme, durmuşken kutu, Anahtarı düş, Oto düzelt, Boşta durma (−/+ 30 sn). Paralı corpse loot'u: Tungsten, Umber, Vanguard ayrı ayrı. API ve diğer: API anahtarı kutusu (yapıştır, Kaydet / Sil), Fiyatları yenile, Güncelle, Güncelleme haberi, Hata kaydı, Yardım, Sack mesajları; en altta Hepsini sil ve Kapat. Butonlar aynı `/kazanc` komutlarını çalıştırır; ayar değişince sohbete mesaj yazılmaz (yeni değer butonda görünür), sadece sonuçlar ve hatalar yazılır; fareyi butonun üstünde tutunca ne yaptığı çıkar. Komutlar da aynen çalışır.
 
 Kısayol tuşu: Ayarlar → Kontroller → Tuş atamaları → Mining Profit Calc → **Kazanç menüsü** (varsayılan atanmamış).
 
