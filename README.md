@@ -57,6 +57,8 @@ Biten her session (`/kazanc bitir` ya da oyunu kapatınca) kaydedilir; kazancı 
 - **Tungsten / Umber / Vanguard** ve **Anahtarı düş** (listenin altında): `/kazanc corpse` ve `/kazanc anahtar` ile aynı ayarlar (yeşil = loot'u sayılıyor); basınca menüdeki tutarlar, kutu ve Toplam hemen değişir (geriye dönük).
 - **Sil**: onay sorar, session'ı siler ve Toplam'dan çıkarır. **Hepsini sil** = `/kazanc sifirla`.
 
+Geçmiş sitede de görünür ([Geçmiş sekmesi](https://mitocet.github.io/skyblock-forge-flip/#history)): oyun açıkken site onu moddan kendiliğinden alır (sadece bu bilgisayardan, 127.0.0.1). Etiket, Fiesta işareti, Düzelt, Kontrol et, Sil, etiket listesi ve paralı corpse ayarları siteden de değişir. Oyun kapalıyken sitede yapılan değişiklik bekler ve oyun açılınca uygulanır; aynı şey iki tarafta da değiştiyse sonra yapılan kalır.
+
 ### Forge planı (`/kazanc forge`)
 
 Sitede Forge planı sekmesinde boş slotlar için plan yap (öneri gelir, değiştirebilirsin), "Mod için kopyala"ya bas, oyunda `/kazanc forge yukle` yaz (menüde "Forge planını panodan yükle"). Solda liste çıkar; kazanç sayımından bağımsızdır, `/kazanc forge` ile göster/gizle. Envanter (E) ya da bir menü (forge, chest, sack…) açıkken liste o menünün tam soluna yapışır, üstü menünün üstüyle hizalı; yer yoksa küçülür, yarı boyuttan da küçük kalacaksa o menüde gizlenir. Menü açıkken satırlara direkt tıklanır (T ile sohbet de olur). Menünün yeri SkyHanni'nin okuduğu alanlardan (`AbstractContainerScreen.leftPos/topPos`, skyhanni.classtweaker, LGPL-2.1).

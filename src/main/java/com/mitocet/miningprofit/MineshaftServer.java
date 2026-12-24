@@ -23,7 +23,7 @@ public final class MineshaftServer {
 	/** Same number in the site's js/app.js (MOD_PORT). */
 	public static final int PORT = 47231;
 	private static final int MAX_HEAD = 8192;
-	private static final int MAX_BODY = 16384;
+	private static final int MAX_BODY = 65536;
 
 	private static final String SITE = "https://mitocet.github.io";
 
@@ -67,9 +67,9 @@ public final class MineshaftServer {
 			|| origin.matches("http://(localhost|127\\.0\\.0\\.1)(:\\d+)?");
 	}
 
-	/** The API key (/key…) goes only to and from the site itself, not to other local pages. */
+	/** The API key (/key…) and the history, which the page can delete from, are only for the site itself, not other local pages. */
 	static boolean allowed(String origin, String path) {
-		return path.startsWith("/key") ? SITE.equals(origin) : allowedOrigin(origin);
+		return path.startsWith("/key") || path.startsWith("/history") ? SITE.equals(origin) : allowedOrigin(origin);
 	}
 
 	private void handle(Socket s) throws IOException {
