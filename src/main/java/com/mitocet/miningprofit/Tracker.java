@@ -83,7 +83,7 @@ public final class Tracker {
 	private static final Pattern EXCAVATION = Pattern.compile("^EXCAVATION COMPLETE$");
 	private static final Pattern FOSSIL_ESSENCE = Pattern.compile("^Fossil Essence(?: x([\\d,]+))?$");
 	/** Looked up by id: mod-values.json has no name for essences. */
-	private static final Pattern KEY_SAVED = Pattern.compile("^LUCKY! Your Resourceful perk saved your key from being consumed!$");
+	static final Pattern KEY_SAVED = Pattern.compile("^LUCKY! Your Resourceful perk saved your key from being consumed!$");
 
 	private final Supplier<Prices> prices;
 
@@ -953,7 +953,7 @@ public final class Tracker {
 
 	// ---------- corpse keys ----------
 	/** Key each corpse type uses (Lapis needs none), as in SkyHanni's CorpseType. */
-	private static final Map<String, String> KEYS = Map.of(
+	static final Map<String, String> KEYS = Map.of(
 		"TUNGSTEN", "TUNGSTEN_KEY", "UMBER", "UMBER_KEY", "VANGUARD", "SKELETON_KEY");
 	/** The Resourceful perk kept the key of the next corpse. */
 	private boolean keySaved;
@@ -995,19 +995,21 @@ public final class Tracker {
 	/** Told of every mining item in corpse loot, also while stopped (for the API sack check). */
 	public java.util.function.BiConsumer<String, Long> corpseMining;
 
+	/** A loot line: "Glacite Jewel x2" or "2x Glacite Jewel", without an amount 1. */
+	record Amount(String name, double count) {}
+
+	static Amount amount(String line) {
+		Matcher last = AMOUNT_LAST.matcher(line);
+		if (last.matches()) return new Amount(last.group(1), number(last.group(2)));
+		Matcher first = AMOUNT_FIRST.matcher(line);
+		return first.matches() ? new Amount(first.group(2), number(first.group(1))) : new Amount(line, 1);
+	}
+
 	private double corpseReward(String line, long now) {
 		corpseRead++;
-		String name = line;
-		double count = 1;
-		Matcher last = AMOUNT_LAST.matcher(line);
-		Matcher first = AMOUNT_FIRST.matcher(line);
-		if (last.matches()) {
-			name = last.group(1);
-			count = number(last.group(2));
-		} else if (first.matches()) {
-			name = first.group(2);
-			count = number(first.group(1));
-		}
+		Amount amount = amount(line);
+		String name = amount.name();
+		double count = amount.count();
 		// Every loot item that goes to the sacks (powder does not), for a sack list cut short.
 		if (running() && !name.toLowerCase(java.util.Locale.ROOT).contains("powder")) {
 			Credit seen = corpseItems.get(key(name));

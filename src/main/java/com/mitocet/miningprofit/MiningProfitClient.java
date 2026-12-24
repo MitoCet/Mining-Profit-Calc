@@ -111,6 +111,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 		configFile = FabricLoader.getInstance().getConfigDir().resolve("mining-profit-calc.json");
 		config = Config.load(configFile);
 		rngMeter = new RngMeter(config.meter);
+		corpseLog = new CorpseLog(FabricLoader.getInstance().getConfigDir().resolve("mining-profit-calc-corpses.json"));
+		corpseLog.importOld(FabricLoader.getInstance().getGameDir(), System.currentTimeMillis());
 		// Start with the values saved last time, so the box works at once (and offline) until the
 		// fresh ones arrive.
 		pricesFile = FabricLoader.getInstance().getConfigDir().resolve("mining-profit-calc-values.json");
@@ -198,6 +200,15 @@ public final class MiningProfitClient implements ClientModInitializer {
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("miningprofit", "mineshaft"), this::renderShaftBanner);
 		// The site's "Moda gönder" button sends the mineshaft settings here, its API key sync (KeyShare) too (127.0.0.1 only).
 		new MineshaftServer(Map.of(
+			// The Geçmiş tab: saved sessions to the site, changes made there back (HistorySync), on the game's thread.
+			"/history", (text) -> {
+				try {
+					return Minecraft.getInstance().submit(() -> historySync.answer(text, System.currentTimeMillis())).get(3, java.util.concurrent.TimeUnit.SECONDS);
+				} catch (Exception e) {
+					LOG.warn("Could not answer the site's history request: {}", e.toString());
+					return "okunamadı";
+				}
+			},
 			"/mineshaft", (text) -> {
 				try {
 					Map<String, Integer> m = Mineshaft.parse(text);
@@ -211,6 +222,14 @@ public final class MiningProfitClient implements ClientModInitializer {
 			"/meter", (text) -> {
 				try {
 					return Minecraft.getInstance().submit(rngMeter::answer).get(2, java.util.concurrent.TimeUnit.SECONDS);
+				} catch (Exception e) {
+					return "okunamadı";
+				}
+			},
+			// Its "Corpse kârlarım" asks for the corpses opened.
+			"/corpses", (text) -> {
+				try {
+					return Minecraft.getInstance().submit(() -> corpseLog.answer(text)).get(2, java.util.concurrent.TimeUnit.SECONDS);
 				} catch (Exception e) {
 					return "okunamadı";
 				}
@@ -314,6 +333,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		// Closing the game ends the session like /kazanc bitir; the next join tells about it (no new session).
 		ClientLifecycleEvents.CLIENT_STOPPING.register((client) -> {
 			endOnExit(System.currentTimeMillis(), false);
+			corpseLog.close(System.currentTimeMillis());
 			save();
 			updater.onGameClosing();
 		});
@@ -632,6 +652,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			config.sackCheck.onChatLine(Tracker.strip(line), now);
 			if (shoppingList != null) shoppingList.onChatLine(Tracker.strip(line));
 			if (rngMeter.onChatLine(Tracker.strip(line), now)) save();
+			corpseLog.onChatLine(Tracker.strip(line), prices, now);
 			boolean corpse = tracker.corpseOpen();
 			long warned = tracker.warningCount;
 			double coins = tracker.onChatLine(line, now);
@@ -734,6 +755,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	}
 
 	private RngMeter rngMeter;
+	private CorpseLog corpseLog;
 	/** The open RNG Meter or milestone menu, and whether it was not read yet since it opened. */
 	private net.minecraft.client.gui.screens.Screen meterMenu;
 	private boolean meterFirst;
@@ -1592,7 +1614,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 		tracker.end(now);
 		History.Session saved = null;
 		rec.tag = config.history.liveTag;
-		config.history.liveTag = null;
+		rec.tagAt = config.history.liveTagAt;
+		config.history.setLiveTag(null, 0);
 		liveFiestaTo(rec);
 		resetLiveFiesta();
 		if (rec.coins > 0) {
@@ -1608,6 +1631,61 @@ public final class MiningProfitClient implements ClientModInitializer {
 		config.sackCheck.endedId = saved != null ? saved.start : 0;
 		return saved;
 	}
+
+	/** What the site's Geçmiş tab does goes the same way as the buttons of /kazanc gecmis. */
+	private final HistorySync historySync = new HistorySync(new HistorySync.Host() {
+		@Override
+		public Config config() {
+			return config;
+		}
+
+		@Override
+		public Prices prices() {
+			return prices;
+		}
+
+		@Override
+		public String game() {
+			return FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize().getFileName().toString();
+		}
+
+		@Override
+		public History.Session live(long now) {
+			return hasLiveSession(now) ? liveRecord(now) : null;
+		}
+
+		@Override
+		public boolean running() {
+			return tracker.running();
+		}
+
+		@Override
+		public boolean canCheck(History.Session rec) {
+			return MiningProfitClient.this.canCheck(rec);
+		}
+
+		@Override
+		public void delete(History.Session rec) {
+			menuDelete(rec);
+		}
+
+		@Override
+		public boolean fix(History.Session rec) {
+			if (rec == null && menuSource() == null) return false;
+			menuFix(rec);
+			return true;
+		}
+
+		@Override
+		public void check() {
+			menuCheck();
+		}
+
+		@Override
+		public void save() {
+			MiningProfitClient.this.save();
+		}
+	}, FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize().toString());
 
 	// ---------- the history menu (/kazanc gecmis) ----------
 	/** A screen to open on the next tick (a chat command runs while the chat is still open). */
@@ -1671,6 +1749,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	/** Flips counting the loot of a paid corpse type (/kazanc corpse <tür> and its button in the menus). */
 	private String togglePaidCorpse(String type) {
 		config.togglePaidCorpse(type);
+		config.changed(type, System.currentTimeMillis());
 		save();
 		return paidCorpsesText();
 	}
@@ -1687,6 +1766,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	/** Counts the loot of all paid corpses, or of none (/kazanc corpse hepsi|yok). */
 	private String setPaidCorpses(java.util.Set<String> types) {
 		config.paidCorpses = new java.util.HashSet<>(types);
+		for (String type : Breakdown.PAID) config.changed(type, System.currentTimeMillis());
 		save();
 		return paidCorpsesText();
 	}
@@ -1702,8 +1782,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	/** Flips taking the keys off (/kazanc anahtar and its button in the menus). Without paid corpse loot there is nothing to take off. */
 	private String toggleKeyCost() {
 		if (config.paidCorpses().isEmpty()) return "Paralı corpse loot'u sayılmadığı için anahtar da düşülmüyor. Önce /kazanc corpse vanguard (ya da tungsten, umber, hepsi) ile loot'u aç.";
-		config.paidCorpses = new java.util.HashSet<>(config.paidCorpses()); // keep them on when they still followed the old single setting
-		config.keyCost = !config.keyCost;
+		config.setKeyCost(!config.keyCost, System.currentTimeMillis());
 		save();
 		return "Anahtar fiyatı kazançtan " + (config.keyCost ? "düşülüyor." : "düşülmüyor.");
 	}
@@ -1725,25 +1804,22 @@ public final class MiningProfitClient implements ClientModInitializer {
 		History h = config.history;
 		String n = History.cleanTag(name);
 		if (n == null || n.equalsIgnoreCase("yok")) {
-			h.liveTag = null;
+			h.setLiveTag(null, System.currentTimeMillis());
 			save();
 			return "Şu anki session'ın etiketi kaldırıldı.";
 		}
 		boolean isNew = h.findTag(n) == null;
 		String tag = h.addTag(n);
-		h.liveTag = tag;
+		h.setLiveTag(tag, System.currentTimeMillis());
 		save();
 		return "Şu anki session'ın yöntemi: §d" + tag + "§r" + (isNew ? " (yeni etiket eklendi)" : "") + ". Session bitince bu etiketle kaydedilir.";
 	}
 
 	/** Tag of a session in the menu: null rec = the running one; null tag = none. */
 	public void menuSetTag(History.Session rec, String tag) {
-		if (rec == null) config.history.liveTag = tag;
-		else {
-			rec.tag = tag;
-			// Picked by hand (a tag or "Etiketsiz"): no more reminder for it.
-			rec.tagAsk = false;
-		}
+		long now = System.currentTimeMillis();
+		if (rec == null) config.history.setLiveTag(tag, now);
+		else rec.setTag(tag, now);
 		save();
 	}
 
@@ -1760,13 +1836,14 @@ public final class MiningProfitClient implements ClientModInitializer {
 		r.fiestaMs = Math.max(0, h.liveFiestaMs);
 		r.fiestaBy = h.liveFiestaBy;
 		r.fiestaHand = h.liveFiestaHand;
+		r.fiestaAt = h.liveFiestaAt;
 	}
 
 	private void resetLiveFiesta() {
 		History h = config.history;
 		h.liveFiestaMs = 0;
 		h.liveFiestaBy = null;
-		h.liveFiestaHand = null;
+		h.setLiveFiesta(null, 0);
 		fiestaSample = -1;
 		fiestaDropsSeen = 0;
 	}
@@ -1842,19 +1919,21 @@ public final class MiningProfitClient implements ClientModInitializer {
 
 	/** A click on the Fiesta line: as detected → Evet → Hayır (null rec = the running session). */
 	public void menuToggleFiesta(History.Session rec) {
-		if (rec == null) config.history.liveFiestaHand = History.nextHand(config.history.liveFiestaHand);
-		else rec.fiestaHand = History.nextHand(rec.fiestaHand);
+		long now = System.currentTimeMillis();
+		if (rec == null) config.history.setLiveFiesta(History.nextHand(config.history.liveFiestaHand), now);
+		else rec.setFiesta(History.nextHand(rec.fiestaHand), now);
 		save();
 	}
 
 	/** A click on a family in /kazanc gecmis: its hand-put items off Düzelt, or counted again. */
 	public void menuToggleHand(History.Check c, String fam) {
 		c.toggleHand(fam);
+		for (History.Session s : config.history.sessions) if (s.check == c) s.handAt = System.currentTimeMillis();
 		save();
 	}
 
 	public void menuToggleAutoFix() {
-		config.autoFix = !config.autoFix;
+		config.setAutoFix(!config.autoFix, System.currentTimeMillis());
 		save();
 	}
 
@@ -1864,7 +1943,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 	}
 
 	public void menuDelete(History.Session rec) {
-		config.history.sessions.remove(rec);
+		// Already deleted (from the site while the question was open): Toplam must not go down twice.
+		if (!config.history.sessions.remove(rec)) return;
 		tracker.remove(rec);
 		if (rec.start == config.sackCheck.endedId) forgetEndedMissing();
 		save();

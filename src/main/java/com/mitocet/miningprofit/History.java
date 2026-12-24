@@ -16,6 +16,8 @@ import java.util.Map;
  * can be tested on its own.
  */
 public final class History {
+	/** Names this history to the site's copy of it (HistorySync); null = never asked for. */
+	public String id;
 	/** Newest last. */
 	public List<Session> sessions = new ArrayList<>();
 
@@ -26,6 +28,8 @@ public final class History {
 	public List<String> tags = new ArrayList<>(List.of("BP5 Gemstone → Mineshaft", "Dwarven Metals", "Coal mining"));
 	/** Tag of the session running now; saved with it when it ends. null = none. */
 	public String liveTag;
+	/** When that tag was picked by hand (ms), 0 = never. */
+	public long liveTagAt;
 	/** The history menu's filter: null = every session, {@link #UNTAGGED} = only untagged, else a tag. */
 	public String filter;
 
@@ -41,6 +45,8 @@ public final class History {
 	public long liveFiestaMs;
 	public String liveFiestaBy;
 	public Boolean liveFiestaHand;
+	/** When it was marked by hand (ms), 0 = never. */
+	public long liveFiestaAt;
 	/** The history menu's Fiesta filter: null = all, {@link #FIESTA_YES}, {@link #FIESTA_NO}. */
 	public String fiestaFilter;
 	public static final String FIESTA_YES = "var";
@@ -73,6 +79,34 @@ public final class History {
 		 * "Etiketsiz") is picked for it. Sessions saved before this stay false: no reminder.
 		 */
 		public boolean tagAsk;
+		/**
+		 * When the tag, the Fiesta mark and the hand-put items were last changed by hand (ms, 0 = never): the site
+		 * can change them too, and the later change stays (HistorySync).
+		 */
+		public long tagAt, fiestaAt, handAt;
+
+		/** Picked by hand (null = "Etiketsiz"): no more reminder for it. */
+		public void setTag(String tag, long at) {
+			this.tag = tag;
+			tagAsk = false;
+			tagAt = at;
+		}
+
+		public void setFiesta(Boolean hand, long at) {
+			fiestaHand = hand;
+			fiestaAt = at;
+		}
+	}
+
+	/** Tag of the running session, picked by hand; null = none. */
+	public void setLiveTag(String tag, long at) {
+		liveTag = tag;
+		liveTagAt = at;
+	}
+
+	public void setLiveFiesta(Boolean hand, long at) {
+		liveFiestaHand = hand;
+		liveFiestaAt = at;
 	}
 
 	// ---------- tag reminder (Mito, 2026-12-19) ----------
@@ -573,11 +607,14 @@ public final class History {
 		}
 		out.add(Line.of("", TEXT));
 		out.add(Line.of("Sack kontrolü (API)", HEAD));
-		Check c = s.check;
-		if (c == null) {
-			out.add(Line.of("  Kontrol yapılmadı (API anahtarı yoktu ya da Hypixel henüz güncellemedi).", MUTED));
-			return out;
-		}
+		if (s.check == null) out.add(Line.of("  Kontrol yapılmadı (API anahtarı yoktu ya da Hypixel henüz güncellemedi).", MUTED));
+		else out.addAll(checkLines(s.check));
+		return out;
+	}
+
+	/** The detail pane's sack check part; the site shows the same lines. */
+	static List<Line> checkLines(Check c) {
+		List<Line> out = new ArrayList<>();
 		out.add(Line.kv("Kontrol zamanı", clock(c.at), MUTED));
 		out.add(Line.money("Mod saydı", c.modCoins, TEXT));
 		if (c.items.isEmpty()) {

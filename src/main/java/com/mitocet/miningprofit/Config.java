@@ -103,6 +103,29 @@ public final class Config {
 		return paidCorpses != null ? paidCorpses : keyCost ? Set.copyOf(Breakdown.PAID) : Set.of();
 	}
 
+	/** When a setting the site can change too was last changed (ms), by its name in HistorySync; the later change stays. */
+	public java.util.Map<String, Long> setAt;
+
+	public long setAt(String key) {
+		return setAt == null ? 0 : setAt.getOrDefault(key, 0L);
+	}
+
+	public void changed(String key, long at) {
+		if (setAt == null) setAt = new java.util.HashMap<>();
+		setAt.put(key, at);
+	}
+
+	public void setKeyCost(boolean on, long at) {
+		paidCorpses = new HashSet<>(paidCorpses()); // keep them on when they still followed the old single setting
+		keyCost = on;
+		changed("keys", at);
+	}
+
+	public void setAutoFix(boolean on, long at) {
+		autoFix = on;
+		changed("autoFix", at);
+	}
+
 	/** Turns one paid corpse type on or off. */
 	public void togglePaidCorpse(String type) {
 		Set<String> s = new HashSet<>(paidCorpses());

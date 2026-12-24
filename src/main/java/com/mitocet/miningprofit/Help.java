@@ -89,6 +89,7 @@ public final class Help {
 	/** Things the mod does on its own, so the player knows what is and isn't counted. */
 	public static final List<String> NOTES = List.of(
 		"Sayılır: sack mesajlarındaki mining itemleri ve gemler, frozen corpse loot'u (Lapis hep, paralı olanlar /kazanc corpse ayarına göre), envantere düşen her mining itemi (sack doluyken, /pickupstash ile…).",
+		"Açtığın her corpse, session dursa da, sitedeki Vanguard corpse sekmesinin 'Corpse kârlarım' kısmı için ayrıca kaydedilir.",
 		"Oyunu kapatınca session biter ve geçmişe kaydedilir; sonraki açışta SkyBlock'a girince özeti ve sack kontrolü gelir, yeni session /kazanc baslat ile başlar.",
 		"Sayılmaz: envanterden ya da Sack menüsünden sack'e koyulanlar, /craft ile yapılanlar, sack'ten alınanlar, Q ile yere atıp 30 sn içinde geri aldıkların.",
 		"Değerler sitedeki Mining sekmesinin en kârlı yoluyla hesaplanır. Kutuyu T ile sohbeti açıp sürükleyebilir, köşesinden büyütebilirsin.");
