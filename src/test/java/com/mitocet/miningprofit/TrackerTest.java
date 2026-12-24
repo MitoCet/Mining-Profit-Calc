@@ -22,6 +22,7 @@ class TrackerTest {
 		 "UMBER_KEY":{"v":50000,"name":"Umber Key"},
 		 "ENCHANTED_BREAD":{"v":300,"name":"Enchanted Bread"},
 		 "GLACITE_AMALGAMATION":{"v":2000000,"name":"Glacite Amalgamation"},
+		 "ESSENCE_FOSSIL":{"v":1500},
 		 "GLACITE_JEWEL":{"v":100000,"name":"Glacite Jewel"},
 		 "FINE_ONYX_GEM":{"v":30000,"fam":"GEM_ONYX","name":"Fine Onyx Gemstone"}
 		}}""");
@@ -713,5 +714,42 @@ class TrackerTest {
 	void rareDropNotCountedWhileStopped() {
 		Tracker t = new Tracker(() -> PRICES);
 		assertEquals(0, t.onChatLine("RARE DROP! Glacite Amalgamation", 1000), 1e-9);
+	}
+
+	@Test
+	void fossilEssenceFromExcavatorCounts() {
+		Tracker t = running();
+		double c = 0;
+		for (String l : List.of("§a§l▬▬▬▬▬▬▬▬", "  §r§6§lEXCAVATION COMPLETE ", "", "    §r§dFossil Essence §r§8x20",
+			"    §r§fFlawed Onyx Gemstone §r§8x40", "    §r§6Tusk Fossil", "§a§l▬▬▬▬▬▬▬▬")) c += t.onChatLine(l, 1000);
+		assertEquals(20 * 1500, c, 1e-9);
+		assertEquals(20 * 1500, t.sessionCoins, 1e-9);
+		assertEquals(20, t.sessionBreakdown.cats.get(Breakdown.OTHER).get("Fossil Essence").counts.get(""), 1e-9);
+		assertTrue(t.warnings.isEmpty());
+		// The gems are counted once, from the sacks.
+		assertEquals(40 * 400, t.onSackMessage(List.of("  +40 Flawed Onyx Gemstone (Gemstone Sack)"), 5000), 1e-9);
+	}
+
+	@Test
+	void fossilEssenceOutsideExcavationOrWhileStoppedNotCounted() {
+		Tracker t = running();
+		assertEquals(0, t.onChatLine("[Bazaar] Bought 100x Fossil Essence for 160,000 coins!", 1000), 1e-9);
+		assertEquals(0, t.onChatLine("Fossil Essence x20", 1000), 1e-9);
+		t.onChatLine("EXCAVATION COMPLETE", 2000);
+		t.onChatLine("▬▬▬▬▬▬▬▬", 2000);
+		assertEquals(0, t.onChatLine("Fossil Essence x20", 2100), 1e-9);
+		t.stop(3000);
+		t.onChatLine("EXCAVATION COMPLETE", 4000);
+		assertEquals(0, t.onChatLine("Fossil Essence x20", 4000), 1e-9);
+		assertEquals(0, t.sessionCoins, 1e-9);
+	}
+
+	@Test
+	void corpseLootRightAfterExcavationStillReads() {
+		Tracker t = running();
+		t.onChatLine("EXCAVATION COMPLETE", 1000);
+		t.onChatLine("LAPIS CORPSE LOOT!", 2000);
+		t.onChatLine("REWARDS", 2000);
+		assertEquals(300, t.onChatLine("Enchanted Bread", 2000), 1e-9);
 	}
 }

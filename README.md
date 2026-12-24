@@ -39,7 +39,7 @@ Sonraki sürümler için elle indirmek gerekmez: oyunda `/kazanc update` yaz. Ye
 
 Kutu session çalışırken görünür. T ile sohbeti açınca kutuyu fareyle basılı tutup sürükleyebilir, sağ alt köşesinden çekerek büyütüp küçültebilir, üstteki **Session** / **Toplam** yazısına tıklayarak sekme değiştirebilirsin. Sağ üstteki **[+]** / **[-]** kutuyu büyütür ya da küçültür.
 
-Büyük kutuda kazanç başlıklara ayrılır: Gemstone, Dwarven Metal (Mithril, Titanium, Tungsten, Umber), Corpse Loot, Fiesta (Glossy Gemstone, Refined Mineral), Ore (Coal, Iron, Gold, Diamond, Lapis, Redstone, Emerald, Quartz, Obsidian), Diğer (Glacite, Hard Stone, Suspicious Scrap). En çok kazandıran üstte, kazancı olmayan başlık görünmez. Başlığa tıklayınca açılır ve neyden kaç tane geldiği yazar (ör. `Ruby: 1.200 Rough, 15 Flawed · 45,0k`). Session sekmesi bu session'ı, Toplam sekmesi tüm zamanları gösterir. Açık başlıklar ve kutu boyu oyun kapanınca da hatırlanır.
+Büyük kutuda kazanç başlıklara ayrılır: Gemstone, Dwarven Metal (Mithril, Titanium, Tungsten, Umber), Corpse Loot, Fiesta (Glossy Gemstone, Refined Mineral), Ore (Coal, Iron, Gold, Diamond, Lapis, Redstone, Emerald, Quartz, Obsidian), Diğer (Glacite, Hard Stone, Suspicious Scrap, Fossil Essence). En çok kazandıran üstte, kazancı olmayan başlık görünmez. Başlığa tıklayınca açılır ve neyden kaç tane geldiği yazar (ör. `Ruby: 1.200 Rough, 15 Flawed · 45,0k`). Session sekmesi bu session'ı, Toplam sekmesi tüm zamanları gösterir. Açık başlıklar ve kutu boyu oyun kapanınca da hatırlanır.
 
 ### Ayar menüsü (`/kazanc`)
 
@@ -74,6 +74,7 @@ Sitede Forge planı sekmesinde boş slotlar için plan yap (öneri gelir, deği�
 - **Ore değeri:** sadece Enchanted Block satışı (Obsidian'da Enchanted Obsidian), ham adet başına payı; her biçim kaç ham ettiyse o kadar değerlidir.
 - **Craftlamak kazancı değiştirmez:** sack'teki itemleri `/craft` (Supercraft) ile craftlamak (ör. Glacite → Enchanted Glacite), envanterde craftlamak ya da oto craft (ürün Hypixel tarafından direkt sack'e gider) kazanç eklemez, kazılanlardan da düşmez. Envanterden az önce çıkan alt biçimler (ör. 160 Coal), sack'e giren üst biçimle (1 Enchanted Coal) eşleşir.
 - **Frozen corpse loot'u**: ödül listesindeki fiyatı olan her item, envantere düşenler dahil (paralı corpse'lar `/kazanc corpse` ayarına göre, aşağıya bak). Corpse'tan gelip sack'e giren itemler iki kez sayılmaz.
+- **Fossil Essence**: Fossil Excavator'dan çıkan miktar, sohbetteki "EXCAVATION COMPLETE" ödül listesinden, Bazaar sell offer fiyatıyla (vergi düşülmüş) sayılır; biçim SkyHanni'nin FossilExcavatorApi'sinden (LGPL-2.1). Kazıda harcanan Suspicious Scrap düşülmez. Mineshaft'taki fosil bloklarını kırınca gelen essence için bilinen bir sohbet mesajı yok, o sayılmaz.
 - Compact'tan düşen Enchanted itemler ve Pristine'den düşen Flawed gemler kendi değerleriyle sayılır (sack'e de envantere de düşse).
 - **Sack menüsünden koyulan/alınanlar sayılmaz:** bir Sack menüsü açıkken ve kapandıktan 10 saniye sonrasına kadar gelen sack değişimleri kazanç değildir.
 - **`/craft` ile yapılanlar sayılmaz:** "You Supercrafted ..." mesajından sonraki 30 saniyede gelen ilk sack mesajında o item kazanç sayılmaz.

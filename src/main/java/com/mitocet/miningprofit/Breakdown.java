@@ -314,7 +314,7 @@ public final class Breakdown {
 		return switch (family) {
 			case "MITHRIL", "TITANIUM", "TUNGSTEN", "UMBER" -> METAL;
 			case "GLOSSY_GEMSTONE", "REFINED_MINERAL" -> FIESTA;
-			default -> OTHER; // Glacite, Hard Stone, Suspicious Scrap
+			default -> OTHER; // Glacite, Hard Stone, Suspicious Scrap (Fossil Essence too, see Tracker)
 		};
 	}
 
