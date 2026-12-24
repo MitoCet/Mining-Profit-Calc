@@ -242,8 +242,8 @@ public final class HistoryScreen extends Screen {
 		String filter = mod.history().activeFilter();
 		String fiesta = mod.history().activeFiestaFilter();
 		if (filter == null && fiesta == null) {
-			g.centeredText(font, Component.literal("Toplam: " + Format.count(total) + " coin · " + Format.time(totalMs)
-				+ " · §e" + Format.coins(Tracker.perHour(total, totalMs)) + "/sa§r · " + mod.history().sessions.size() + " session"),
+			g.centeredText(font, Component.literal("Toplam: " + (Format.loss(total) ? "§c" : "") + Format.count(total) + "§r coin · " + Format.time(totalMs)
+				+ " · " + (Format.loss(total) ? "§c" : "§e") + Format.coins(Tracker.perHour(total, totalMs)) + "/sa§r · " + mod.history().sessions.size() + " session"),
 				width / 2, 19, History.MUTED);
 		} else {
 			// Only this method / Fiesta or not: those sessions (the running one too if it passes) added up.
@@ -251,8 +251,10 @@ public final class HistoryScreen extends Screen {
 			String name = filter == null ? "" : filter.equals(History.UNTAGGED) ? "§7Etiketsiz" : "§d" + filter;
 			if (fiesta != null) name += (name.isEmpty() ? "" : "§7 + ") + (fiesta.equals(History.FIESTA_YES) ? "§6Fiesta'lı" : "§7Fiesta'sız");
 			g.centeredText(font, Component.literal(name + "§7: "
-				+ Format.count(sum.coins()) + " coin · " + Format.time(sum.ms()) + " · §e" + Format.coins(sum.perHour()) + "/sa§7 · "
-				+ sum.count() + " session  §8(Hepsi: " + Format.coins(total) + " · " + Format.coins(Tracker.perHour(total, totalMs)) + "/sa)"),
+				+ (Format.loss(sum.coins()) ? "§c" : "") + Format.count(sum.coins()) + "§7 coin · " + Format.time(sum.ms()) + " · "
+				+ (Format.loss(sum.coins()) ? "§c" : "§e") + Format.coins(sum.perHour()) + "/sa§7 · "
+				+ sum.count() + " session  §8(Hepsi: " + (Format.loss(total) ? "§c" : "") + Format.coins(total) + "§8 · "
+				+ (Format.loss(total) ? "§c" : "") + Format.coins(Tracker.perHour(total, totalMs)) + "/sa§8)"),
 				width / 2, 19, History.MUTED);
 		}
 
@@ -274,7 +276,7 @@ public final class HistoryScreen extends Screen {
 			String value = Format.coins(coins);
 			int valueX = listX + listW - 6 - font.width(value);
 			g.text(font, name, listX + 6, y + 2, s == null ? History.HEAD : History.TEXT, true);
-			g.text(font, value, valueX, y + 2, History.GOOD, true);
+			g.text(font, value, valueX, y + 2, Format.loss(coins) ? History.BAD : History.GOOD, true);
 			// Method tag next to the date (first row), cut short so it never reaches the coins. Filtered, every row
 			// has the same tag, so it is left out there.
 			// Mining Fiesta mark right after the date ("Fiesta" / "Fiesta %40"), then the tag.
@@ -289,7 +291,7 @@ public final class HistoryScreen extends Screen {
 			} else if (filter == null && r.tag != null && !r.tag.isEmpty()) {
 				g.text(font, fit(r.tag, valueX - 6 - tagX), tagX, y + 2, TagScreen.TAG, true);
 			}
-			String info = Format.time(r.ms) + " · " + Format.coins(Tracker.perHour(coins, r.ms)) + "/sa";
+			String info = Format.time(r.ms) + " · " + Format.coinsRed(Tracker.perHour(coins, r.ms)) + "/sa";
 			g.text(font, fit(info, listW - 12), listX + 6, y + 12, History.MUTED, true);
 			String st = History.status(r.check);
 			int stX = listX + 6 + font.width(info + "  ");

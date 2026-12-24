@@ -16,6 +16,16 @@ public final class Format {
 		return s.replace('.', ',');
 	}
 
+	/** Shown below zero ("-1" and lower, not "-0"). */
+	public static boolean loss(double v) {
+		return Math.round(v) < 0;
+	}
+
+	/** {@link #coins} with a loss in red (§c … §r), for text drawn in the box and the menus (Mito, 2026-12-24). */
+	public static String coinsRed(double v) {
+		return loss(v) ? "§c" + coins(v) + "§r" : coins(v);
+	}
+
 	/** Whole count with dots: 1.200. */
 	public static String count(double v) {
 		return String.format(Locale.ROOT, "%,d", Math.round(v)).replace(',', '.');

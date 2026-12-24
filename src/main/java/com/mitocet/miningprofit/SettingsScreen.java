@@ -10,8 +10,9 @@ import net.minecraft.network.chat.Component;
 
 /**
  * /kazanc (or its key in Controls): every command and setting as a button. Each button runs the
- * same /kazanc command, so the menu and the chat commands always do the same thing; the
- * command's answer goes to chat as before. Labels show the setting as it is now.
+ * same /kazanc command, so the menu and the chat commands always do the same thing.
+ * Labels show the setting as it is now, so changes are not confirmed in chat (Mito, 2026-12-24);
+ * only results and errors are written there.
  */
 public final class SettingsScreen extends Screen {
 	private static final int ROW = 22;
@@ -68,9 +69,9 @@ public final class SettingsScreen extends Screen {
 		return b;
 	}
 
-	/** Runs /kazanc <sub> like typed in chat. */
+	/** Runs /kazanc <sub> without a confirmation in chat (results and errors still come). */
 	private void run(String sub) {
-		mod.runCommand(sub);
+		mod.runFromMenu(sub);
 	}
 
 	/** Runs /kazanc <sub> with the menu closed, for answers that are read in chat. */
@@ -282,8 +283,9 @@ public final class SettingsScreen extends Screen {
 		double t = Tracker.net(mod.tracker.totalCoins, mod.tracker.totalBreakdown, mod.config.corpses());
 		long sms = mod.tracker.sessionMs(now);
 		String state = mod.tracker.running() ? (mod.tracker.idle(now) ? "§7(boşta)" : "§a(sayıyor)") : "§7(durdu)";
-		g.centeredText(font, Component.literal("Session: §e" + Format.coins(s) + "§r · §e" + Format.coins(Tracker.perHour(s, sms))
-			+ "/sa§r · " + Format.time(sms) + " " + state + "§r  |  Toplam: §e" + Format.coins(t)), width / 2, 20, History.TEXT);
+		String sc = Format.loss(s) ? "§c" : "§e";
+		g.centeredText(font, Component.literal("Session: " + sc + Format.coins(s) + "§r · " + sc + Format.coins(Tracker.perHour(s, sms))
+			+ "/sa§r · " + Format.time(sms) + " " + state + "§r  |  Toplam: " + (Format.loss(t) ? "§c" : "§e") + Format.coins(t)), width / 2, 20, History.TEXT);
 		g.text(font, "Session", colX[0] + 2, top - 11, History.HEAD, true);
 		g.text(font, "Kutu ve sayım", colX[1] + 2, top - 11, History.HEAD, true);
 		g.text(font, "API ve diğer", colX[2] + 2, top - 11, History.HEAD, true);
