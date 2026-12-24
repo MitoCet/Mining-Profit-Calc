@@ -28,6 +28,9 @@ import java.util.regex.Pattern;
  *   MOB_DROPS are not mining items, so the sack or inventory never counts them; mining items
  *   (Fine gems) are taken off the next sack message/inventory like Pristine drops. Corpse loot
  *   has no RARE DROP message, so it is not mixed in. Mito, 2026-12-05.
+ * - Fossil Essence from the Fossil Excavator ("EXCAVATION COMPLETE" and its reward lines): it goes to
+ *   the essence storage, not to a sack or the inventory, so it is counted from that message.
+ *   The other rewards are not read here (mining items count from the sacks). Mito, 2026-12-24.
  * - Frozen corpse loot ("... CORPSE LOOT!" then "REWARDS"): every priced item counts, also those
  *   that land in the inventory. Mining items from the loot also show up in the next sack message,
  *   so they are remembered for a while and taken off that sack message.
@@ -71,6 +74,14 @@ public final class Tracker {
 	 */
 	public static final java.util.Set<String> MOB_DROPS = java.util.Set.of(
 		"GLACITE_AMALGAMATION", "GLACITE_JEWEL", "GLACITE_SHARD", "LITTLEFOOT_FLUFF");
+	/**
+	 * Fossil Excavator rewards: "EXCAVATION COMPLETE", then one line per reward ("Fossil Essence x20"),
+	 * then a ▬ line. As SkyHanni's FossilExcavatorApi reads it (LGPL-2.1, colour codes stripped).
+	 */
+	private static final Pattern EXCAVATION = Pattern.compile("^EXCAVATION COMPLETE$");
+	private static final Pattern FOSSIL_ESSENCE = Pattern.compile("^Fossil Essence(?: x([\\d,]+))?$");
+	/** Looked up by id: mod-values.json has no name for essences. */
+	private static final String FOSSIL_ESSENCE_ID = "ESSENCE_FOSSIL";
 	private static final Pattern KEY_SAVED = Pattern.compile("^LUCKY! Your Resourceful perk saved your key from being consumed!$");
 
 	private final Supplier<Prices> prices;
@@ -885,6 +896,15 @@ public final class Tracker {
 		}
 		Matcher pristine = PRISTINE.matcher(line);
 		if (pristine.matches()) return pristine(pristine.group(1), number(pristine.group(2)), now);
+		if (EXCAVATION.matcher(line).matches()) {
+			excavationUntil = now + 3_000;
+			return 0;
+		}
+		if (excavationOpen(now)) {
+			if (line.startsWith("▬")) excavationUntil = -1;
+			Matcher essence = FOSSIL_ESSENCE.matcher(line);
+			if (essence.matches()) return fossilEssence(essence.group(1) == null ? 1 : number(essence.group(1)), now);
+		}
 		// As SkyHanni reads it: the message keeps the key of the corpse being looted, or else of
 		// the next one.
 		if (KEY_SAVED.matcher(line).matches()) {
@@ -1035,6 +1055,26 @@ public final class Tracker {
 		String row = item.name() != null ? item.name() : name;
 		note(Breakdown.MOB, row, "", count);
 		noteCoins(Breakdown.MOB, row, coins);
+		earn(coins, now);
+		return coins;
+	}
+
+	// ---------- fossil excavator ----------
+	/** Until when the lines after "EXCAVATION COMPLETE" are read as its rewards (-1 = not open). */
+	private long excavationUntil = -1;
+
+	/** True while Fossil Excavator reward lines are being read (also for the debug log). */
+	public boolean excavationOpen(long now) {
+		return excavationUntil >= now;
+	}
+
+	private double fossilEssence(double count, long now) {
+		Prices.Item item = prices.get().byId(FOSSIL_ESSENCE_ID);
+		if (!running() || item == null) return 0;
+		double coins = count * item.value();
+		if (coins <= 0) return 0;
+		note(Breakdown.OTHER, "Fossil Essence", "", count);
+		noteCoins(Breakdown.OTHER, "Fossil Essence", coins);
 		earn(coins, now);
 		return coins;
 	}
