@@ -22,6 +22,10 @@ import java.util.regex.Matcher;
  * them, because the loot message already counted them. Later (/kazanc bitir or /kazanc kontrol) the API counts minus the base
  * should equal that sum; a difference means a sack message was missed or read twice.
  *
+ * Fossil Essence is checked the same way against the profile's essence total (Mito, 2026-12-24): what
+ * the mod counted, plus what was bought and minus what was sold on the Bazaar (chat). Essence
+ * spent elsewhere has no message, so a total lower than read is taken as spent, not as a difference.
+ *
  * Hypixel saves the profile only every few minutes, so the API can be behind: if nothing changed
  * since the base the check says so instead of reporting differences.
  */
@@ -90,9 +94,30 @@ public final class SackCheck {
 	public static final java.util.regex.Pattern STASH_LINE =
 		java.util.regex.Pattern.compile("^You picked up ([\\d,]+) items? from your material stash!?$");
 
-	/** A chat line (colors stripped): a material stash pickup is noted. */
+	/**
+	 * Bazaar messages that move Fossil Essence into (+) or out of (−) the essence storage. Formats as SkyHanni's
+	 * BazaarApi and BazaarOrderApi (LGPL-2.1): "[Bazaar] Bought 100x Fossil Essence for 1 coins!",
+	 * "Claimed 100x … bought for", "Sold 100x …", "Sell Offer Setup! 100x …", "Cancelled! Refunded 100x … Sell Offer!".
+	 */
+	private static final java.util.regex.Pattern BAZAAR_ESSENCE = java.util.regex.Pattern.compile(
+		"^\\[Bazaar] (Bought|Claimed|Cancelled! Refunded|Sold|Sell Offer Setup!) ([\\d,]+)x Fossil Essence\\b(.*)$");
+
+	/** Fossil Essence that came in (excavator, fossil blocks), also while stopped. */
+	public void onEssence(long count) {
+		if (base != null) read.merge(Prices.FOSSIL_ESSENCE, count, Long::sum);
+	}
+
+	/** A chat line (colors stripped): material stash pickups and Fossil Essence bought or sold are noted. */
 	public void onChatLine(String line, long now) {
 		if (base == null) return;
+		Matcher bz = BAZAAR_ESSENCE.matcher(line.trim());
+		if (bz.matches()) {
+			// The coins of a filled sell offer are claimed with the same word; the essence left at its setup.
+			if (bz.group(1).equals("Claimed") && !bz.group(3).contains("bought for")) return;
+			long n = Math.round(Tracker.number(bz.group(2)));
+			onEssence(bz.group(1).startsWith("S") ? -n : n);
+			return;
+		}
 		Matcher m = STASH_LINE.matcher(line.trim());
 		if (!m.matches()) return;
 		stashItems += Math.round(Tracker.number(m.group(1)));
@@ -324,6 +349,11 @@ public final class SackCheck {
 		}
 	}
 
+	/** A base from before the essence was checked (or a profile without it) says nothing about it. */
+	private boolean comparable(String id, Map<String, Long> now) {
+		return !id.equals(Prices.FOSSIL_ESSENCE) || (base.containsKey(id) && now.containsKey(id));
+	}
+
 	/** Compares the API counts now with the base and what was read; only mining items. */
 	public Result compare(Map<String, Long> now, Prices p) {
 		Map<String, Long> seen = new HashMap<>(read);
@@ -335,7 +365,7 @@ public final class SackCheck {
 		all.addAll(now.keySet());
 		for (String id : all) {
 			Prices.Item item = p.byId(id);
-			if (item == null || !item.mining()) continue;
+			if (item == null || !item.mining() || !comparable(id, now)) continue;
 			long d = now.getOrDefault(id, 0L) - base.getOrDefault(id, 0L);
 			if (d != 0) {
 				unchanged = false;
@@ -345,12 +375,15 @@ public final class SackCheck {
 		List<Diff> diffs = new ArrayList<>();
 		long matched = 0;
 		for (String id : ids) {
+			if (!comparable(id, now)) continue;
 			long api = now.getOrDefault(id, 0L) - base.getOrDefault(id, 0L);
 			long lo = read.getOrDefault(id, 0L);
 			long hi = seen.getOrDefault(id, 0L);
 			// Corpse loot may have gone into the inventory (sacks full, or items the sacks do not take,
 			// like Flawless gems): anything between "without" and "with" the corpse items is right.
 			if (api >= Math.min(lo, hi) && api <= Math.max(lo, hi)) matched++;
+			// Less essence than read: spent (perks, upgrades), or the blocks' average was a little high.
+			else if (id.equals(Prices.FOSSIL_ESSENCE) && api < lo) matched++;
 			else diffs.add(new Diff(id, api, api > hi ? hi : lo));
 		}
 		// Nothing changed in the API although sack messages came: Hypixel has not saved yet.
@@ -417,6 +450,16 @@ public final class SackCheck {
 		for (Map.Entry<String, JsonElement> e : sacks.entrySet()) {
 			if (e.getValue().isJsonPrimitive()) out.put(e.getKey(), e.getValue().getAsLong());
 		}
+		return out;
+	}
+
+	/** The sack counts and the profile's Fossil Essence total (members[uuid].currencies.essence.FOSSIL.current). */
+	public static Map<String, Long> parseCounts(String json, String uuid) {
+		Map<String, Long> out = new HashMap<>(parseSacks(json, uuid));
+		JsonObject o = obj(parseMember(json, uuid), "currencies");
+		if (o != null) o = obj(o, "essence");
+		if (o != null) o = obj(o, "FOSSIL");
+		if (o != null && o.has("current")) out.put(Prices.FOSSIL_ESSENCE, o.get("current").getAsLong());
 		return out;
 	}
 

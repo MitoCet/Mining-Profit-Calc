@@ -752,4 +752,23 @@ class TrackerTest {
 		t.onChatLine("REWARDS", 2000);
 		assertEquals(300, t.onChatLine("Enchanted Bread", 2000), 1e-9);
 	}
+
+	@Test
+	void fossilBlocksCountWithTheExcavatorInOneRow() {
+		Tracker t = running();
+		long[] seen = {0};
+		t.essenceSeen = (n) -> seen[0] += n;
+		assertEquals(12_000, t.onFossilBlocks(8, 1000), 1e-9);
+		t.onChatLine("EXCAVATION COMPLETE", 2000);
+		assertEquals(30_000, t.onChatLine("Fossil Essence x20", 2000), 1e-9);
+		// Düzelt goes to the same row.
+		t.addFix(PRICES.byId("ESSENCE_FOSSIL"), 2, true);
+		Breakdown.Row r = t.sessionBreakdown.cats.get(Breakdown.OTHER).get("Fossil Essence");
+		assertEquals(30, r.counts.get(""), 1e-9);
+		assertEquals(45_000, r.coins, 1e-9);
+		// Stopped: no earning, but the API check still hears of it.
+		t.stop(3000);
+		assertEquals(0, t.onFossilBlocks(4, 4000), 1e-9);
+		assertEquals(32, seen[0]);
+	}
 }

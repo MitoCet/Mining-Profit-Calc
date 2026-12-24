@@ -17,6 +17,12 @@ import java.util.Map;
 public final class Prices {
 	public static final String URL = "https://raw.githubusercontent.com/MitoCet/skyblock-forge-flip/data/mod-values.json";
 
+	/**
+	 * Fossil Essence: its values carry no name or family, so they are set here. It goes to the essence
+	 * storage, never to a sack or the inventory; the API check compares it with the essence total.
+	 */
+	public static final String FOSSIL_ESSENCE = "ESSENCE_FOSSIL";
+
 	public record Item(String id, String name, double value, String family) {
 		public boolean mining() {
 			return family != null;
@@ -55,7 +61,12 @@ public final class Prices {
 		for (Map.Entry<String, JsonElement> e : root.getAsJsonObject("items").entrySet()) {
 			JsonObject o = e.getValue().getAsJsonObject();
 			String name = o.has("name") ? o.get("name").getAsString() : null;
-			Item item = new Item(e.getKey(), name, o.get("v").getAsDouble(), o.has("fam") ? o.get("fam").getAsString() : null);
+			String fam = o.has("fam") ? o.get("fam").getAsString() : null;
+			if (e.getKey().equals(FOSSIL_ESSENCE)) {
+				if (name == null) name = "Fossil Essence";
+				if (fam == null) fam = "FOSSIL_ESSENCE";
+			}
+			Item item = new Item(e.getKey(), name, o.get("v").getAsDouble(), fam);
 			byId.put(item.id, item);
 			if (o.has("route")) routes.put(item.id, o.get("route").getAsString());
 			if (name != null) {

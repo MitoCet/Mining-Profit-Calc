@@ -326,4 +326,61 @@ class SackCheckTest {
 		assertTrue(lines.get(0).text().contains("1.300 item"), lines.toString());
 		assertEquals(History.MUTED, lines.get(0).color());
 	}
+
+	private static final Prices ESSENCE = Prices.parse("{\"ts\":1,\"items\":{\"ESSENCE_FOSSIL\":{\"v\":1500}}}");
+
+	private static SackCheck essenceBase() {
+		SackCheck s = new SackCheck();
+		s.setBase(Map.of("ESSENCE_FOSSIL", 1000L), 0);
+		return s;
+	}
+
+	@Test
+	void essenceTotalFromTheProfile() {
+		String json = """
+			{"success":true,"profiles":[{"selected":true,"members":{"abc":{
+			 "currencies":{"essence":{"WITHER":{"current":5},"FOSSIL":{"current":14997}}},
+			 "inventory":{"sacks_counts":{"TUNGSTEN":42}}}}}]}""";
+		assertEquals(Map.of("TUNGSTEN", 42L, "ESSENCE_FOSSIL", 14997L), SackCheck.parseCounts(json, "abc"));
+	}
+
+	@Test
+	void missedEssenceIsFoundAndNamed() {
+		SackCheck s = essenceBase();
+		s.onEssence(80);
+		SackCheck.Result r = s.compare(Map.of("ESSENCE_FOSSIL", 1100L), ESSENCE);
+		assertEquals(List.of(new SackCheck.Diff("ESSENCE_FOSSIL", 100, 80)), r.diffs());
+		assertEquals(30_000, SackCheck.missingCoins(SackCheck.familyMissing(r.diffs(), ESSENCE), ESSENCE), 1e-9);
+		assertEquals("Fossil Essence", History.check(r, 0, ESSENCE, 0).items.get(0).name);
+	}
+
+	@Test
+	void bazaarEssenceIsNotMissing() {
+		SackCheck s = essenceBase();
+		s.onChatLine("[Bazaar] Bought 500x Fossil Essence for 800,000 coins!", 1);
+		s.onChatLine("[Bazaar] Claimed 1,000x Fossil Essence worth 1.6M coins bought for 1,600 each!", 2);
+		s.onChatLine("[Bazaar] Sell Offer Setup! 300x Fossil Essence for 486,999 coins.", 3);
+		s.onChatLine("[Bazaar] Cancelled! Refunded 100x Fossil Essence from cancelling Sell Offer!", 4);
+		s.onChatLine("[Bazaar] Claimed 324,000 coins from selling 200x Fossil Essence at 1,620 each!", 5);
+		s.onChatLine("[Bazaar] Buy Order Setup! 50x Fossil Essence for 80,000 coins.", 6);
+		s.onChatLine("[Bazaar] Sold 50x Fossil Essence for 80,000 coins!", 7);
+		assertEquals(1250L, s.read.get("ESSENCE_FOSSIL"));
+		assertEquals(List.of(), s.compare(Map.of("ESSENCE_FOSSIL", 2250L), ESSENCE).diffs());
+	}
+
+	@Test
+	void spentEssenceIsNoDifference() {
+		SackCheck s = essenceBase();
+		s.onEssence(80);
+		SackCheck.Result r = s.compare(Map.of("ESSENCE_FOSSIL", 300L), ESSENCE);
+		assertFalse(r.apiUnchanged());
+		assertEquals(List.of(), r.diffs());
+	}
+
+	@Test
+	void baseFromBeforeTheEssenceCheckAddsNothing() {
+		SackCheck s = started();
+		s.onEssence(80);
+		assertEquals(List.of(), s.compare(Map.of("ESSENCE_FOSSIL", 15_000L), ESSENCE).diffs());
+	}
 }

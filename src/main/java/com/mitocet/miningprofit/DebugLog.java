@@ -17,7 +17,7 @@ import java.util.Map;
  * Writes what the mod read from the game, one JSON object per line, so the real Hypixel messages
  * can be looked at and turned into tests (see {@link Replay}). Kinds:
  * prices (the values in use), start, stop, resume, end, sack (hover texts), chat (a line),
- * inv (mining items in the inventory), stash (/pickupstash), warn (a warning).
+ * fossil (Fossil Essence of mineshaft blocks), inv (mining items in the inventory), stash (/pickupstash), warn (a warning).
  * Every event that reads something also has "coins": what the mod counted for it.
  */
 public final class DebugLog {
@@ -78,6 +78,15 @@ public final class DebugLog {
 	public void chat(String line, double coins, long now) {
 		JsonObject o = event("chat", now);
 		o.addProperty("line", line);
+		o.addProperty("coins", coins);
+		write(o);
+	}
+
+	/** Fossil Essence counted for blocks; {@code state}: the numbers it was worked out from. */
+	public void fossil(long count, String state, double coins, long now) {
+		JsonObject o = event("fossil", now);
+		o.addProperty("count", count);
+		o.addProperty("state", state);
 		o.addProperty("coins", coins);
 		write(o);
 	}
