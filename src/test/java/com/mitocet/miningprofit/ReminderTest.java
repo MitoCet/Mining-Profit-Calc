@@ -186,4 +186,78 @@ class ReminderTest {
 		assertEquals(List.of(), l.ended());
 		assertEquals(List.of("§6Ye: §fChilled Pristine Potato §b(+0.1 Pristine)"), l.lines());
 	}
+
+	private static RngMeter.Item item(String name, String... lore) {
+		return new RngMeter.Item(name, List.of(lore));
+	}
+
+	@Test
+	void readsTheEffectsMenu() {
+		assertTrue(Reminder.isEffectsMenu("§8(1/2) Active Effects"));
+		assertTrue(Reminder.isEffectsMenu("Active Effects"));
+		assertFalse(Reminder.isEffectsMenu("Toggle Potion Effects"));
+		assertEquals(((105 * 60 + 1) * 60 + 34) * 1000L, Reminder.menuTime(List.of("§7Gain", "§7Remaining: §f105:01:34")));
+		assertEquals(((49 * 60) + 6) * 1000L, Reminder.menuTime(List.of("Remaining: 49:06")));
+		assertEquals(-1, Reminder.menuTime(List.of("Gain +10 Cold Resistance.")));
+		r.onEffectsMenu("Active Effects", List.of(item("§aFilet O' Fortune I", "§7Remaining: §f49:06"), item("Close")), 0);
+		assertTrue(r.active(Food.FILET));
+		assertEquals(2_946_000, r.left(Food.FILET, 0));
+		assertTrue(r.known(Food.POTATO) && !r.active(Food.POTATO));
+		// Counted down after the menu closed; the tab list has no effects.
+		r.onEffects(null, null, 2_945_000);
+		assertTrue(r.active(Food.FILET));
+		r.onEffects(null, null, 2_946_000);
+		assertFalse(r.active(Food.FILET));
+	}
+
+	/** A food is only missing once every page was seen. */
+	@Test
+	void effectsMenuPages() {
+		r.onEffectsMenu("(1/2) Active Effects", List.of(item("Cold Resistance IV", "Remaining: 12:34")), 0);
+		assertTrue(r.active(Food.COLD));
+		assertFalse(r.known(Food.POTATO));
+		r.onEffectsMenu("(2/2) Active Effects", List.of(item("Chilled Pristine Potato I", "Remaining: 5:00")), 5_000);
+		assertTrue(r.active(Food.COLD) && r.active(Food.POTATO));
+		assertTrue(r.known(Food.FILET) && !r.active(Food.FILET));
+		Reminder other = new Reminder();
+		other.onEffectsMenu("(1/2) Active Effects", List.of(item("Speed II")), 0);
+		other.onEffectsMenu("(2/2) Active Effects", List.of(item("Haste IV")), Reminder.PAGES_MS + 1);
+		assertFalse(other.known(Food.COLD));
+		other.onEffectsMenu("Active Effects", List.of(item("Speed II"), item("Next Page")), 200_000);
+		assertFalse(other.known(Food.COLD));
+	}
+
+	/** Time does not pass while the game is closed (Mito). */
+	@Test
+	void keptOverARestart() {
+		r.onTime(0);
+		r.onEffectsMenu("Active Effects", List.of(item("Filet O' Fortune I", "Remaining: 30:00")), 0);
+		for (long t = 0; t <= 60_000; t += 500) r.onTime(t);
+		// Closing the game from a lobby long after: only the minute in SkyBlock counts.
+		Reminder next = new Reminder();
+		long later = 86_400_000;
+		next.load(r.saved(), later);
+		next.onTime(later);
+		assertTrue(next.active(Food.FILET));
+		assertEquals(29 * 60_000, next.left(Food.FILET, later));
+		assertTrue(next.known(Food.COLD) && !next.active(Food.COLD));
+		assertFalse(Reminder.changed(r.saved(), r.saved()));
+		assertTrue(Reminder.changed(null, r.saved()));
+		assertFalse(Reminder.changed(null, new Reminder().saved()));
+		assertTrue(Reminder.changed(Map.of("FILET", 30_000L), Map.of("FILET", 0L)));
+	}
+
+	/** Nor while in a lobby or another game. */
+	@Test
+	void stopsOutsideSkyBlock() {
+		r.onTime(0);
+		r.onEffectsMenu("Active Effects", List.of(item("Filet O' Fortune I", "Remaining: 10:00")), 0);
+		r.onTime(500);
+		r.onTime(3_600_500);
+		r.onEffects(null, null, 3_600_500);
+		assertTrue(r.active(Food.FILET));
+		assertEquals(599_500, r.left(Food.FILET, 3_600_500));
+		r.onChatLine("§aYou cleared all of your active effects!");
+		assertFalse(r.active(Food.FILET));
+	}
 }

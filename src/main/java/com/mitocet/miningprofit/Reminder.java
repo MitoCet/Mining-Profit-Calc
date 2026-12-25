@@ -19,7 +19,9 @@ import java.util.regex.Pattern;
  * The foods and their hour are from the wiki (hypixelskyblock.minecraft.wiki). The effect lines of
  * the tab list and its footer, and "You equipped <loadout>!", are read the way Surveyor does it
  * (github.com/forenick/Surveyor, LGPL-3.0: EffectText, patterns.txt); the effect names are also
- * SkyHanni's (NonGodPotEffect, EffectApi; LGPL-2.1, github.com/hannibal002/SkyHanni).
+ * SkyHanni's (NonGodPotEffect, EffectApi; LGPL-2.1, github.com/hannibal002/SkyHanni). The /effects menu is
+ * read like SkyHanni's EffectApi does (title, "Remaining: 105:01:34"). Time only passes while the player
+ * is in SkyBlock (Mito); what is left is kept over a game restart.
  */
 public final class Reminder {
 	public enum Food {
@@ -163,6 +165,14 @@ public final class Reminder {
 	/** Reads the pet from chat; a loadout can bring another pet without telling which. */
 	public void onChatLine(String line) {
 		String text = COLOR.matcher(line).replaceAll("").trim();
+		// SkyHanni NonGodPotEffectDisplay (milk, or the menu's own button).
+		if (text.equals("You cleared all of your active effects!")) {
+			for (State s : foods.values()) {
+				s.active = false;
+				s.known = true;
+			}
+			return;
+		}
 		Matcher m = PET.matcher(text);
 		if (m.matches()) parrot = m.group(1).equals("Parrot");
 		else if (text.startsWith("You despawned your ") || equipped(line) != null) parrot = false;
@@ -186,6 +196,77 @@ public final class Reminder {
 
 	static boolean same(String a, String b) {
 		return a != null && b != null && a.trim().toLowerCase(Locale.ROOT).equals(b.trim().toLowerCase(Locale.ROOT));
+	}
+
+	// ---------- the /effects menu ----------
+
+	private static final Pattern MENU = Pattern.compile("(?:\\((\\d+)/(\\d+)\\) )?Active Effects");
+	private static final Pattern MENU_NAME = Pattern.compile("(.+?)(?: [IVX]+)?");
+	private static final Pattern MENU_TIME = Pattern.compile("(?:Remaining: )?(?:(?:(\\d+):)?(\\d+):)?(\\d+):(\\d\\d)");
+	/** All pages have to be seen within this to say that a food is not among them. */
+	static final long PAGES_MS = 60_000;
+
+	/** Pages read (page number -> when) and of how many; the foods seen on them. */
+	private final Map<Integer, Long> pages = new java.util.HashMap<>();
+	private int pageCount;
+	private final Map<Food, Long> onPages = new EnumMap<>(Food.class);
+
+	/** "Active Effects" or "(1/2) Active Effects". */
+	public static boolean isEffectsMenu(String title) {
+		return MENU.matcher(COLOR.matcher(title).replaceAll("").trim()).matches();
+	}
+
+	/** What is left of the effect with this lore (ms); -1 = no time in it. */
+	static long menuTime(List<String> lore) {
+		for (String raw : lore) {
+			Matcher m = MENU_TIME.matcher(COLOR.matcher(raw).replaceAll("").trim());
+			if (!m.matches()) continue;
+			long sum = 0;
+			for (int i = 1; i <= 4; i++) {
+				long n = m.group(i) == null ? 0 : Long.parseLong(m.group(i));
+				sum = sum * (i == 2 ? 24 : 60) + n;
+			}
+			return sum * 1000;
+		}
+		return -1;
+	}
+
+	/**
+	 * A page of the open /effects menu, once its items stopped arriving. A food on it is active for the
+	 * time shown; one on none of the pages isn't, but only after all pages were seen.
+	 */
+	public void onEffectsMenu(String title, List<RngMeter.Item> items, long now) {
+		Matcher t = MENU.matcher(COLOR.matcher(title).replaceAll("").trim());
+		if (!t.matches()) return;
+		int page = t.group(1) == null ? 1 : Integer.parseInt(t.group(1));
+		int count = t.group(2) == null ? 1 : Integer.parseInt(t.group(2));
+		// More pages than the title tells: nothing can be said to be missing.
+		if (t.group(2) == null && items.stream().anyMatch((i) -> COLOR.matcher(i.name()).replaceAll("").trim().equals("Next Page"))) count = Integer.MAX_VALUE;
+		pages.values().removeIf((at) -> now - at > PAGES_MS);
+		onPages.values().removeIf((at) -> now - at > PAGES_MS);
+		if (count != pageCount) {
+			pages.clear();
+			onPages.clear();
+			pageCount = count;
+		}
+		pages.put(page, now);
+		for (RngMeter.Item i : items) {
+			Matcher m = MENU_NAME.matcher(COLOR.matcher(i.name()).replaceAll("").trim());
+			if (!m.matches()) continue;
+			for (Food f : Food.values()) {
+				if (!f.effect.equals(m.group(1))) continue;
+				onPages.put(f, now);
+				long left = menuTime(i.lore());
+				State s = foods.get(f);
+				s.missingSince = -1;
+				// Without a readable time it is still active: for as long as thought, or an hour.
+				if (left >= 0) s.until = now + left;
+				else if (!s.active) s.until = now + FOOD_MS;
+				s.active = s.known = true;
+			}
+		}
+		if (pages.size() < pageCount) return;
+		for (Food f : Food.values()) if (!onPages.containsKey(f) && now - foods.get(f).eatenAt >= EATEN_MS) end(f, foods.get(f));
 	}
 
 	// ---------- foods ----------
@@ -260,8 +341,52 @@ public final class Reminder {
 		s.missingSince = -1;
 	}
 
+	/** Longer than this without onTime: the game was closed or the player was out of SkyBlock. */
+	static final long AWAY_MS = 3_000;
+	/** The last time in SkyBlock; -1 = not yet. */
+	private long clock = -1;
+
+	/** Twice a second in SkyBlock, before everything else: the time away from it does not count. */
+	public void onTime(long now) {
+		long away = now - clock;
+		if (clock >= 0 && away > AWAY_MS) for (State s : foods.values()) if (s.active) s.until += away;
+		clock = now;
+	}
+
+	/** For the config: what is left of each known food (ms) when last in SkyBlock, 0 = not active. */
+	public Map<String, Long> saved() {
+		Map<String, Long> out = new java.util.TreeMap<>();
+		foods.forEach((f, s) -> {
+			if (s.known) out.put(f.name(), s.active ? Math.max(1, s.until - clock) : 0L);
+		});
+		return out;
+	}
+
+	/** Goes on from saved() after the game was closed. */
+	public void load(Map<String, Long> saved, long now) {
+		if (saved == null) return;
+		foods.forEach((f, s) -> {
+			Long left = saved.get(f.name());
+			if (left == null) return;
+			s.known = true;
+			s.active = left > 0;
+			s.until = now + left;
+		});
+	}
+
+	/** Worth saving again: another food state, or a time that moved on (a crash loses at most this much). */
+	static boolean changed(Map<String, Long> before, Map<String, Long> after) {
+		if (before == null || !before.keySet().equals(after.keySet())) return !after.isEmpty();
+		return after.entrySet().stream().anyMatch((e) -> (e.getValue() == 0) != (before.get(e.getKey()) == 0) || Math.abs(e.getValue() - before.get(e.getKey())) > 90_000);
+	}
+
 	public boolean active(Food f) {
 		return foods.get(f).active;
+	}
+
+	/** Time left of an active food (ms). */
+	public long left(Food f, long now) {
+		return foods.get(f).until - now;
 	}
 
 	/** False while nothing told whether it is active; then nothing is reminded either. */
