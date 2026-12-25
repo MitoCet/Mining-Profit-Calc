@@ -23,10 +23,8 @@ class TrackerTest {
 		 "ENCHANTED_BREAD":{"v":300,"name":"Enchanted Bread"},
 		 "GLACITE_AMALGAMATION":{"v":2000000,"name":"Glacite Amalgamation"},
 		 "ESSENCE_FOSSIL":{"v":1500},
+		 "GOBLIN_EGG_GREEN":{"v":1000,"name":"Green Goblin Egg"},
 		 "TUSK_FOSSIL":{"v":120000,"name":"Tusk Fossil"},
-		 "FOSSIL_THE_FISH":{"v":38000,"name":"Fossil the Fish"},
-		 "ENCHANTMENT_PALEONTOLOGIST_1":{"v":2000},
-		 "DYE_FOSSIL":{"v":12000000},
 		 "ENCHANTMENT_ICE_COLD_1":{"v":5000000},
 		 "DYE_FROSTBITTEN":{"v":290000000},
 		 "DEAD_MANS_CHESTPLATE":{"v":147000},
@@ -396,7 +394,7 @@ class TrackerTest {
 		t.onChatLine("    Glacite Powder x5,550", 1000);
 		t.onChatLine("\u25ac\u25ac\u25ac", 1000);
 		double corpse = t.sessionCoins;
-		assertEquals(40 * 400, corpse, 1e-9);
+		assertEquals(40 * 400 + 2 * 1000, corpse, 1e-9);
 		// The list shows the Tungsten mined, hides the 40 Onyx and the 2 eggs from the loot.
 		double c = t.onSackMessage(List.of("Added items:\n  +1,000 Tungsten (Mining Sack)\n  +42 other items.\n"), 5000);
 		assertEquals(1000 * 100, c, 1e-9);
@@ -728,7 +726,7 @@ class TrackerTest {
 		Tracker t = running();
 		double c = 0;
 		for (String l : List.of("§a§l▬▬▬▬▬▬▬▬", "  §r§6§lEXCAVATION COMPLETE ", "", "    §r§dFossil Essence §r§8x20",
-			"    §r§fFlawed Onyx Gemstone §r§8x40", "§a§l▬▬▬▬▬▬▬▬")) c += t.onChatLine(l, 1000);
+			"    §r§fFlawed Onyx Gemstone §r§8x40", "    §r§6Tusk Fossil", "§a§l▬▬▬▬▬▬▬▬")) c += t.onChatLine(l, 1000);
 		assertEquals(20 * 1500, c, 1e-9);
 		assertEquals(20 * 1500, t.sessionCoins, 1e-9);
 		assertEquals(20, t.sessionBreakdown.cats.get(Breakdown.OTHER).get("Fossil Essence").counts.get(""), 1e-9);
@@ -780,24 +778,6 @@ class TrackerTest {
 	}
 
 	@Test
-	void otherExcavatorRewardsCountOnce() {
-		Tracker t = running();
-		double c = 0;
-		for (String l : List.of("  §r§6§lEXCAVATION COMPLETE ", "    §r§6Tusk Fossil", "    §r§fFossil the Fish §r§8x2",
-			"    §r§fEnchanted Book (Paleontologist I§r§f)", "    §r§fEnchanted Book", "    §r§5Fossil Dye",
-			"    §r§bGlacite Powder §r§8x1,000", "    §r§aEnchanted Glacite §r§8x4", "§a§l▬▬▬▬▬▬▬▬")) c += t.onChatLine(l, 1000);
-		assertEquals(120_000 + 2 * 38_000 + 2 * 2000 + 12_000_000, c, 1e-9);
-		assertEquals(c, t.sessionBreakdown.total(Breakdown.OTHER), 1e-9);
-		assertEquals(1, t.sessionBreakdown.cats.get(Breakdown.OTHER).get("Tusk Fossil").counts.get(""), 1e-9);
-		// The fossil lands in the inventory: nothing more. Outside the list the name alone is no reward.
-		t.onInventory(inv(), 1000);
-		assertEquals(0, t.onInventory(inv("Tusk Fossil", 1), 5000), 1e-9);
-		assertEquals(0, t.onChatLine("Tusk Fossil", 5000), 1e-9);
-		// Enchanted Glacite counts from the sacks.
-		assertEquals(4 * 1600, t.onSackMessage(List.of("  +4 Enchanted Glacite (Dwarven Sack)"), 6000), 1e-9);
-	}
-
-	@Test
 	void corpseLootWithoutNameInTheValuesCounts() {
 		Tracker t = running();
 		t.onChatLine("LAPIS CORPSE LOOT!", 1000);
@@ -809,13 +789,14 @@ class TrackerTest {
 	}
 
 	@Test
-	void corpseRightAfterExcavationIsCorpseLoot() {
+	void unknownCorpseLootWarns() {
 		Tracker t = running();
-		t.onChatLine("EXCAVATION COMPLETE", 1000);
-		t.onChatLine("LAPIS CORPSE LOOT!", 2000);
-		t.onChatLine("REWARDS", 2000);
-		t.onChatLine("Glacite Jewel", 2000);
-		assertEquals(100_000, t.sessionBreakdown.total(Breakdown.CORPSE), 1e-9);
-		assertEquals(0, t.sessionBreakdown.total(Breakdown.OTHER), 1e-9);
+		t.onChatLine("VANGUARD CORPSE LOOT!", 1000);
+		t.onChatLine("REWARDS", 1000);
+		t.onChatLine("Glacite Powder x5,000", 1000);
+		t.onChatLine("Onyx Crystal", 1000);
+		assertTrue(t.warnings.isEmpty());
+		assertEquals(0, t.onChatLine("Yeni Item x3", 1000), 1e-9);
+		assertEquals(List.of("Corpse'tan fiyatı bilinmeyen item çıktı, sayılmadı: Yeni Item"), t.warnings);
 	}
 }

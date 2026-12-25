@@ -30,9 +30,8 @@ import java.util.regex.Pattern;
  *   has no RARE DROP message, so it is not mixed in. Mito, 2026-12-05.
  * - Fossil Essence from the Fossil Excavator ("EXCAVATION COMPLETE" and its reward lines): it goes to
  *   the essence storage, not to a sack or the inventory, so it is counted from that message.
- *   Mito, 2026-12-24. Its other rewards that are not mining items (fossils, Paleontologist book, Fossil
- *   the Fish, Fossil Dye) count from the same list, like corpse loot; mining items count from the sacks.
- *   Mito, 2026-12-25.
+ *   The other rewards are not read here (mining items count from the sacks). Mito, 2026-12-24.
+ *   Fossils and the rest are not counted on purpose. Mito, 2026-12-25.
  * - Fossil Essence from fossil blocks in a Glacite Mineshaft: by the blocks broken, see
  *   {@link FossilBlocks} and {@link #onFossilBlocks}. Mito, 2026-12-24.
  * - Frozen corpse loot ("... CORPSE LOOT!" then "REWARDS"): every priced item counts, also those
@@ -907,8 +906,6 @@ public final class Tracker {
 			if (line.startsWith("▬")) excavationUntil = -1;
 			Matcher essence = FOSSIL_ESSENCE.matcher(line);
 			if (essence.matches()) return fossilEssence(essence.group(1) == null ? 1 : number(essence.group(1)), now);
-			double coins = excavationReward(line, now);
-			if (coins > 0) return coins;
 		}
 		// As SkyHanni reads it: the message keeps the key of the corpse being looted, or else of
 		// the next one.
@@ -921,7 +918,6 @@ public final class Tracker {
 		}
 		if (CORPSE_HEADER.matcher(line).find()) {
 			if (corpseOpen) closeCorpse();
-			excavationUntil = -1;
 			Matcher type = CORPSE_TYPE.matcher(line);
 			String name = type.find() ? type.group(1).toUpperCase(java.util.Locale.ROOT) : "";
 			String key = KEYS.get(name);
@@ -1021,7 +1017,14 @@ public final class Tracker {
 			corpseItems.put(key(name), new Credit((seen == null ? 0 : seen.count) + count, now + CORPSE_CREDIT_MS));
 		}
 		Prices.Item item = prices.get().byName(name);
-		if (item == null) return 0;
+		if (item == null) {
+			// Never skip loot silently: only powder and crystals cannot be sold.
+			String low = name.toLowerCase(java.util.Locale.ROOT);
+			if (running() && prices.get().loaded() && !low.contains("powder") && !low.endsWith("crystal")) {
+				warn("Corpse'tan fiyatı bilinmeyen item çıktı, sayılmadı: " + name);
+			}
+			return 0;
+		}
 		if (item.mining() && corpseMining != null) corpseMining.accept(item.id(), Math.round(count));
 		if (!running()) return 0;
 		if (item.mining()) {
@@ -1074,22 +1077,6 @@ public final class Tracker {
 	/** True while Fossil Excavator reward lines are being read (also for the debug log). */
 	public boolean excavationOpen(long now) {
 		return excavationUntil >= now;
-	}
-
-	/** A reward line: every priced item but mining items, which go into the sacks and count from there. */
-	private double excavationReward(String line, long now) {
-		if (!running()) return 0;
-		Amount amount = amount(line);
-		// Its only book is Paleontologist I (wiki), also if the line does not say which one it is.
-		Prices.Item item = prices.get().byName(amount.name().equals("Enchanted Book") ? "Paleontologist I" : amount.name());
-		if (item == null || item.mining()) return 0;
-		double coins = amount.count() * item.value();
-		if (coins <= 0) return 0;
-		String row = item.name() != null ? item.name() : amount.name();
-		note(Breakdown.OTHER, row, "", amount.count());
-		noteCoins(Breakdown.OTHER, row, coins);
-		earn(coins, now);
-		return coins;
 	}
 
 	/** Told of all Fossil Essence that came in, also while stopped (for the API check). */

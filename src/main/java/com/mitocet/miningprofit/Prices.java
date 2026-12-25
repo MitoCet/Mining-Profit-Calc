@@ -26,12 +26,12 @@ public final class Prices {
 	public static final String FOSSIL_ESSENCE = "ESSENCE_FOSSIL";
 
 	/**
-	 * Loot of corpses and the Fossil Excavator whose values carry no name (NEU has none for books and
+	 * Corpse loot whose values carry no name (NEU has none for books and
 	 * dyes, nor the site for this chestplate): the name in the chat list, or they would not count.
 	 */
 	private static final Map<String, String> LOOT_NAMES = Map.of(
-		"ENCHANTMENT_ICE_COLD_1", "Ice Cold I", "ENCHANTMENT_PALEONTOLOGIST_1", "Paleontologist I",
-		"DYE_FROSTBITTEN", "Frostbitten Dye", "DYE_FOSSIL", "Fossil Dye",
+		"ENCHANTMENT_ICE_COLD_1", "Ice Cold I",
+		"DYE_FROSTBITTEN", "Frostbitten Dye",
 		"DEAD_MANS_CHESTPLATE", "Dead Man's Chestplate");
 	/** "Enchanted Book (Ice Cold I)" in a loot list, as SkyHanni's ItemUtils.readBookType reads it (LGPL-2.1). */
 	private static final Pattern BOOK = Pattern.compile("^Enchanted Book \\((.+)\\)$");
