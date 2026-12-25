@@ -165,7 +165,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 		});
 		// Fossil blocks in a mineshaft; PASS: the player's click is left as it is.
 		net.fabricmc.fabric.api.event.player.AttackBlockCallback.EVENT.register((player, world, hand, pos, side) -> {
-			if (world.isClientSide()) fossilWatch.onAttack(world, pos);
+			if (world.isClientSide()) {
+				fossilWatch.onAttack(world, pos);
+				blockHit = true;
+			}
 			return net.minecraft.world.InteractionResult.PASS;
 		});
 		ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
@@ -342,7 +345,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 			fossilWatch.onTick(client);
 			// Look at the inventory twice a second: items put from it into the sacks are not earnings.
 			if (ticks % 10 == 0) readInventory(client);
-			if (ticks % 10 == 5) shaftTick(client);
+			if (ticks % 10 == 5) {
+				shaftTick(client);
+				reminderTick(client);
+			}
 			// Every tick: a claimed slot is seen empty before a new job is put there.
 			if (forgeOpen && shoppingList != null && client.player != null) readForge(client.player);
 			if (meterMenu != null && client.player != null && ticks % 5 == 0) readMeter(client.player);
@@ -614,6 +620,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 					.executes((c) -> done(c, toggleMineshaft()))
 					.then(ClientCommands.argument("islem", com.mojang.brigadier.arguments.StringArgumentType.word()).executes((c) ->
 						say(c, mineshaftCommand(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "islem").toLowerCase(java.util.Locale.ROOT))))))
+				.then(ClientCommands.literal("hatirlat")
+					.executes((c) -> say(c, reminderStatus()))
+					.then(ClientCommands.argument("islem", com.mojang.brigadier.arguments.StringArgumentType.greedyString()).executes((c) ->
+						reminderCommand(c, com.mojang.brigadier.arguments.StringArgumentType.getString(c, "islem").trim()))))
 				.then(ClientCommands.literal("gemrehber")
 					.executes((c) -> done(c, toggleGemGuide()))
 					.then(ClientCommands.argument("islem", com.mojang.brigadier.arguments.StringArgumentType.word()).executes((c) ->
@@ -653,6 +663,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 			if (shoppingList != null) shoppingList.onChatLine(Tracker.strip(line));
 			if (rngMeter.onChatLine(Tracker.strip(line), now)) save();
 			corpseLog.onChatLine(Tracker.strip(line), prices, now);
+			String loadout = Reminder.equipped(line);
+			if (loadout != null) {
+				config.wornLoadout = loadout;
+				save();
+			}
 			boolean corpse = tracker.corpseOpen();
 			long warned = tracker.warningCount;
 			double coins = tracker.onChatLine(line, now);
@@ -909,6 +924,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 	private long shaftStableAt;
 	private Mineshaft.Count shaftLast;
 	private boolean shaftDone;
+	/** This mineshaft was found worth mining (also with the notice off, for the reminders). */
+	private boolean shaftWorth;
 	private String shaftBanner;
 	private long shaftBannerUntil;
 
@@ -979,8 +996,9 @@ public final class MiningProfitClient implements ClientModInitializer {
 			shaftCode = null;
 			shaftLast = null;
 			shaftDone = false;
+			shaftWorth = false;
 		}
-		if (shaftDone || !config.mineshaftNotify) return;
+		if (shaftDone) return;
 		long now = System.currentTimeMillis();
 		if (shaftCode == null) {
 			shaftCode = Mineshaft.codeFromSidebar(sidebarLines(client));
@@ -997,10 +1015,127 @@ public final class MiningProfitClient implements ClientModInitializer {
 		if (!stable && now - shaftSeenAt < 10_000) return;
 		shaftDone = true;
 		int min = Mineshaft.min(config.mineshaftMin, shaftCode);
+		shaftWorth = (c.all() > 0 || min == 0) && Mineshaft.worth(c.lapis(), min);
+		if (!config.mineshaftNotify) return;
 		chat(Component.literal("§6[Kazanç] §r" + Mineshaft.message(shaftCode, c, min)));
 		shaftBanner = Mineshaft.banner(c, min);
 		shaftBannerUntil = now + 4000;
 		if (config.debugLog) debug.simple("mineshaft " + shaftCode + " lapis " + c.lapis() + "/" + c.all() + " min " + min, now);
+	}
+
+	// ---------- mining food and loadout reminders (/kazanc hatirlat) ----------
+	private final Reminder reminder = new Reminder();
+	private List<String> reminderLines = List.of();
+	/** A block was hit since the last look (one that breaks at once is never seen being mined). */
+	private boolean blockHit;
+	private final Map<Reminder.Food, Integer> foodCounts = new java.util.EnumMap<>(Reminder.Food.class);
+	private Reminder.Food foodHeld;
+	private boolean unreadableTold;
+
+	/** Twice a second, after shaftTick. */
+	private void reminderTick(Minecraft client) {
+		boolean hit = blockHit;
+		blockHit = false;
+		if (client.player == null || client.level == null || !inSkyBlock) {
+			reminderLines = List.of();
+			foodCounts.clear();
+			return;
+		}
+		long now = System.currentTimeMillis();
+		// Also with the reminders off, so they know everything when turned on.
+		readFood(client, now);
+		// The text under the tab list; the field is opened like in skyhanni.classtweaker (LGPL-2.1).
+		Component footer = client.gui.hud.getTabList().footer;
+		reminder.onEffects(Reminder.fromTab(tabLines(client)), footer == null ? null : Reminder.fromFooter(footer.getString()), now);
+		List<String> sidebar = sidebarLines(client);
+		if ((hit || client.gameMode != null && client.gameMode.isDestroying()) && miningTool(client.player.getMainHandItem())
+			&& sidebar.stream().noneMatch((l) -> l.contains("The Catacombs"))) reminder.onMining(now);
+		boolean shaft = shaftCode != null;
+		reminder.onPlace(shaft, !shaft && !sidebar.isEmpty(), shaftWorth, now);
+
+		Reminder.Lines l = reminder.lines(config.remindFood, config.remindLoadout, config.wornLoadout, config.mineLoadout, config.spawnLoadout, now);
+		reminderLines = l.lines();
+		if (!l.ended().isEmpty()) {
+			shaftBanner = "§c" + String.join(", ", l.ended().stream().map((f) -> f.title).toList()) + " bitti!";
+			shaftBannerUntil = now + 4000;
+			client.player.playSound(net.minecraft.sounds.SoundEvents.EXPERIENCE_ORB_PICKUP, 1f, 0.6f);
+		}
+		if (config.remindFood && !unreadableTold && reminder.unreadable(now) && now - joinedLevelAt(client, now) > 15_000) {
+			unreadableTold = true;
+			chat(Component.literal("§6[Kazanç] §eYemeklerin aktif mi okunamıyor§r: /tab ayarlarından 'Effects' widget'ını aç ve bütün efektleri göstersin. §7(kapatmak için /kazanc hatirlat yemek)"));
+		}
+	}
+
+	private net.minecraft.client.multiplayer.ClientLevel reminderLevel;
+	private long reminderLevelAt;
+
+	/** When this world was first seen: its tab list needs some seconds. */
+	private long joinedLevelAt(Minecraft client, long now) {
+		if (client.level != reminderLevel) {
+			reminderLevel = client.level;
+			reminderLevelAt = now;
+		}
+		return reminderLevelAt;
+	}
+
+	/** One less of a food that was in the hand, with no menu open: it was eaten. */
+	private void readFood(Minecraft client, long now) {
+		Inventory inv = client.player.getInventory();
+		boolean menu = client.player.containerMenu != client.player.inventoryMenu;
+		for (Reminder.Food f : Reminder.Food.values()) {
+			int n = 0;
+			for (int i = 0; i < inv.getContainerSize(); i++) {
+				net.minecraft.world.item.ItemStack stack = inv.getItem(i);
+				if (!stack.isEmpty() && Tracker.strip(stack.getHoverName().getString()).trim().equals(f.title)) n += stack.getCount();
+			}
+			Integer before = foodCounts.put(f, n);
+			if (before != null && n == before - 1 && foodHeld == f && !menu) reminder.onEaten(f, now);
+		}
+		String held = Tracker.strip(client.player.getMainHandItem().getHoverName().getString()).trim();
+		foodHeld = null;
+		for (Reminder.Food f : Reminder.Food.values()) if (f.title.equals(held)) foodHeld = f;
+	}
+
+	/** Pickaxes, drills and gauntlets say their Breaking Power. */
+	private static boolean miningTool(net.minecraft.world.item.ItemStack stack) {
+		if (stack.isEmpty()) return false;
+		net.minecraft.world.item.component.ItemLore lore = stack.get(net.minecraft.core.component.DataComponents.LORE);
+		return lore != null && lore.lines().stream().anyMatch((l) -> l.getString().contains("Breaking Power"));
+	}
+
+	private String reminderStatus() {
+		return "Yemek hatırlatma " + (config.remindFood ? "§aaçık§r" : "kapalı") + ", loadout hatırlatma " + (config.remindLoadout ? "§aaçık§r" : "kapalı")
+			+ ". Kazma: " + config.mineLoadout + ", spawn: " + config.spawnLoadout + ", üstündeki: " + (config.wornLoadout == null ? "bilinmiyor" : config.wornLoadout)
+			+ ". §7(/kazanc hatirlat yemek | loadout | kazma <ad> | spawn <ad>)";
+	}
+
+	/** yemek, loadout: on/off; kazma, spawn: the loadout's name, without one the loadout worn now. */
+	private int reminderCommand(CommandContext<FabricClientCommandSource> c, String arg) {
+		String[] p = arg.split("\\s+", 2);
+		String op = p[0].toLowerCase(java.util.Locale.ROOT);
+		switch (op) {
+			case "yemek" -> {
+				config.remindFood = !config.remindFood;
+				save();
+				return done(c, "Yemek hatırlatma " + (config.remindFood ? "açık." : "kapalı."));
+			}
+			case "loadout" -> {
+				config.remindLoadout = !config.remindLoadout;
+				save();
+				return done(c, "Loadout hatırlatma " + (config.remindLoadout ? "açık." : "kapalı."));
+			}
+			case "kazma", "spawn" -> {
+				String name = p.length > 1 ? p[1].trim() : config.wornLoadout;
+				if (name == null) return say(c, "§cÜstündeki loadout bilinmiyor.§r Önce oyunda o loadout'u giy, sonra tekrar bas (ya da /kazanc hatirlat " + op + " <ad>).");
+				if (op.equals("kazma")) config.mineLoadout = name;
+				else config.spawnLoadout = name;
+				save();
+				return done(c, (op.equals("kazma") ? "Kazma" : "Spawn") + " loadout'u: " + name + ".");
+			}
+			default -> {
+				return say(c, "Kullanım: /kazanc hatirlat yemek | loadout (aç/kapa), /kazanc hatirlat kazma <ad> | spawn <ad>");
+			}
+		}
 	}
 
 	private static List<String> sidebarLines(Minecraft client) {
@@ -1029,11 +1164,20 @@ public final class MiningProfitClient implements ClientModInitializer {
 
 	/** "Kazmaya değer · 2 Lapis" big in the middle of the screen for 4 s. */
 	private void renderShaftBanner(net.minecraft.client.gui.GuiGraphicsExtractor g, net.minecraft.client.DeltaTracker delta) {
-		String text = shaftBanner;
-		if (text == null || System.currentTimeMillis() > shaftBannerUntil) return;
 		Minecraft mc = Minecraft.getInstance();
 		int w = mc.getWindow().getGuiScaledWidth();
 		int h = mc.getWindow().getGuiScaledHeight();
+		// The reminders stay below the banner's place until each is done.
+		for (int i = 0; i < reminderLines.size(); i++) {
+			String line = reminderLines.get(i);
+			g.pose().pushMatrix();
+			g.pose().translate(w / 2f, h / 4f + 22 + i * 14);
+			g.pose().scale(1.3f, 1.3f);
+			g.text(mc.font, line, -mc.font.width(line) / 2, 0, 0xFFFFFFFF, true);
+			g.pose().popMatrix();
+		}
+		String text = shaftBanner;
+		if (text == null || System.currentTimeMillis() > shaftBannerUntil) return;
 		g.pose().pushMatrix();
 		g.pose().translate(w / 2f, h / 4f);
 		g.pose().scale(2f, 2f);

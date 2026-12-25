@@ -47,6 +47,10 @@ public final class SettingsScreen extends Screen {
 	private Button listDelete;
 	private Button gem;
 	private Button shaft;
+	private Button food;
+	private Button loadout;
+	private Button mineLoadout;
+	private Button spawnLoadout;
 	private Button fiesta;
 	private EditBox keyBox;
 
@@ -162,6 +166,16 @@ public final class SettingsScreen extends Screen {
 		add(colX[1] + half + 4, shaftY, colW - half - 4, Component.literal("Ayarları yaz"),
 			"Her gemstone için en az kaç Lapis corpse gerektiğini sohbete yazar (/kazanc mineshaft liste).",
 			(b) -> runInChat("mineshaft liste"));
+		// Food and loadout reminders (Mito, 2026-12-25).
+		food = add(colX[2], shaftY, colW, Component.empty(),
+			"Kazmaya değer mineshaft'te Chilled Pristine Potato, herhangi bir yerde kazarken Filet O' Fortune aktif değilse ekranda yazar; kazarken biterse sesli uyarır (/kazanc hatirlat yemek).",
+			(b) -> run("hatirlat yemek"));
+		mineLoadout = add(colX[0], shaftY + ROW, colW, Component.empty(),
+			"Mineshaft kazarken giydiğin loadout. Değiştirmek için o loadout'u oyunda giy, sonra buna bas (/kazanc hatirlat kazma <ad>).", (b) -> run("hatirlat kazma"));
+		spawnLoadout = add(colX[1], shaftY + ROW, colW, Component.empty(),
+			"Mineshaft ararken giydiğin loadout. Değiştirmek için o loadout'u oyunda giy, sonra buna bas (/kazanc hatirlat spawn <ad>).", (b) -> run("hatirlat spawn"));
+		loadout = add(colX[2], shaftY + ROW, colW, Component.empty(),
+			"Kazmaya değer mineshaft'e girince kazma loadout'unu, çıkınca (kazma loadout'u üstündeyse) spawn loadout'unu hatırlatır (/kazanc hatirlat loadout).", (b) -> run("hatirlat loadout"));
 
 		// Paid corpses, one button per type (Mito, 2026-12-23).
 		for (int i = 0; i < paidCorpses.length; i++) {
@@ -220,7 +234,7 @@ public final class SettingsScreen extends Screen {
 
 	/** Paid corpse types, under their own heading below the mineshaft buttons. */
 	private int corpseTop() {
-		return shaftTop() + ROW + FORGE_HEAD;
+		return shaftTop() + 2 * ROW + FORGE_HEAD;
 	}
 
 	private static Component onOff(String name, boolean on) {
@@ -269,6 +283,10 @@ public final class SettingsScreen extends Screen {
 		listRefresh.active = mod.shoppingList != null && mod.hasApiKey();
 		listDelete.active = mod.shoppingList != null;
 		gem.setMessage(onOff("Gem rehberi", mod.config.gemGuide));
+		food.setMessage(onOff("Yemek hatırlatma", mod.config.remindFood));
+		loadout.setMessage(onOff("Loadout hatırlatma", mod.config.remindLoadout));
+		mineLoadout.setMessage(Component.literal("Kazma: " + mod.config.mineLoadout));
+		spawnLoadout.setMessage(Component.literal("Spawn: " + mod.config.spawnLoadout));
 		shaft.setMessage(onOff("Mineshaft bildirimi", mod.config.mineshaftNotify));
 		fiesta.setMessage(Component.literal("Fiesta: " + (mod.fiesta.active(now) ? "§6Açık" : "§7Kapalı")));
 	}
