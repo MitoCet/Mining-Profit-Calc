@@ -34,7 +34,7 @@ Sonraki sürümler için elle indirmek gerekmez: oyunda `/kazanc update` yaz. Ye
 | `/kazanc api <anahtar>` | Hypixel API anahtarını kaydeder (sadece bu bilgisayarda, `config/mining-profit-calc.json`); `/kazanc api sil` siler. Siteyle kendiliğinden eşitlenebilir (aşağıya bak) |
 | `/kazanc kontrol` | Sack sayılarını Hypixel API ile karşılaştırır (aşağıya bak) |
 | `/kazanc update` | Yeni sürüm varsa indirilsin mi diye sorar, [Evet]'e basınca indirir; oyunu kapatıp açınca yeni sürüm yüklenir (eski jar kendiliğinden silinir). `/kazanc update bildirim`: SkyBlock'a ilk girişte yeni sürüm haberini açar/kapatır |
-| `/kazanc hatirlat [yemek\|loadout\|kazma <ad>\|spawn <ad>]` | Kazarken yemek (Chilled Pristine Potato, Filet O' Fortune) ve loadout hatırlatması: aç/kapa ve loadout adları (aşağıya bak) |
+| `/kazanc hatirlat [yemek\|loadout\|kazma <ad>\|spawn <ad>]` | Kazarken yemek ve pot (Chilled Pristine Potato, Filet O' Fortune, Cold Resistance) ve loadout hatırlatması: aç/kapa ve loadout adları (aşağıya bak) |
 | `/kazanc bosta [sn]` | Kaç saniye kazanç gelmezse sürenin duracağını gösterir / ayarlar (varsayılan 90, 0 = hiç durmasın) |
 | `/kazanc sackmesaj` | [Sacks] mesajlarını sohbette gizler / gösterir (mod gizliyken de okur ve sayar; menüde 'Sack mesajları' butonu) |
 
@@ -50,7 +50,7 @@ Kısayol tuşu: Ayarlar → Kontroller → Tuş atamaları → Mining Profit Cal
 
 ### Yemek ve loadout hatırlatması (`/kazanc hatirlat`)
 
-- Kazmaya değer mineshaft'e girince ekranda: kazma loadout'unu giy, Chilled Pristine Potato ve Filet O' Fortune aktif değilse ye. Yapınca satır kendiliğinden kaybolur.
+- Kazmaya değer mineshaft'e girince ekranda: kazma loadout'unu giy, Chilled Pristine Potato ve Filet O' Fortune aktif değilse ye, Cold Resistance potu aktif değilse Parrot'u tak ve potu iç (Parrot potları %40'a kadar uzatır). Aktif olanlar yazmaz, içeride biterse yeniden yazar. Yapınca satır kendiliğinden kaybolur.
 - Mineshaft'ten çıkınca üstünde hâlâ kazma loadout'u varsa: spawn loadout'una dön. Loadout satırları en fazla 3 dk kalır.
 - Herhangi bir yerde kazarken Filet O' Fortune aktif değilse: ye. Kazarken bir yemek biterse "bitti!" yazar ve ses çalar.
 - Yemekler tab listesindeki **Effects** widget'ından okunur; kapalıysa mod bir kez sohbete yazar. Loadout sohbetteki "You equipped …!" mesajından okunur. Biçimler Surveyor'dan (LGPL-3.0) ve SkyHanni'den (LGPL-2.1), yemek bilgileri [wiki](https://hypixelskyblock.minecraft.wiki/)'den. Mod sadece hatırlatır, yemek yemez, loadout değiştirmez. Oyunda denenmedi.

@@ -66,10 +66,12 @@ class ReminderTest {
 		r.onPlace(true, false, false, 3_000);
 		assertEquals(List.of(), lines("shaft spawn", 3_000).lines());
 		r.onPlace(true, false, true, 4_000);
-		assertEquals(List.of("§6Loadout: §fshaft mine §6giy", "§6Ye: §fChilled Pristine Potato §b(+0.1 Pristine)",
+		assertEquals(List.of("§6Pet: §fParrot §6tak §b(pot daha uzun sürer)",
+			"§6İç: §fCold Resistance potu §b(+10 Cold Resistance)", "§6Loadout: §fshaft mine §6giy", "§6Ye: §fChilled Pristine Potato §b(+0.1 Pristine)",
 			"§6Ye: §fFilet O' Fortune §b(+20 Fortune)"), lines("shaft spawn", 4_000).lines());
 		// Each line goes away when it is done, at once also while the tab list is behind.
 		r.onEaten(Food.POTATO, 5_000);
+		r.onCold(0, 5_000);
 		r.onEffects(NONE, null, 9_000);
 		assertEquals(List.of("§6Ye: §fFilet O' Fortune §b(+20 Fortune)"), lines("Shaft Mine", 9_000).lines());
 		r.onEffects(with(Food.FILET, 60_000), null, 10_000);
@@ -133,6 +135,44 @@ class ReminderTest {
 		assertTrue(r.active(Food.FILET));
 		r.onEffects(PARTIAL, null, 121_000);
 		assertFalse(r.active(Food.FILET));
+	}
+
+	/** Mito's log: Parrot, then the potion; the loadout brings its own pet back. */
+	@Test
+	void coldResistanceWithTheParrot() {
+		String parrot = "§6Pet: §fParrot §6tak §b(pot daha uzun sürer)", drink = "§6İç: §fCold Resistance potu §b(+10 Cold Resistance)";
+		r.onEffects(with(Food.POTATO, 9_000_000), null, 0);
+		r.onEffects(new Effects(Map.of(Food.POTATO, 9_000_000L, Food.FILET, 9_000_000L), true), null, 3_000);
+		assertEquals(List.of(), lines("shaft mine", 3_000).lines());
+		r.onPlace(true, false, true, 3_000);
+		assertEquals(List.of(parrot, drink), lines("shaft mine", 3_000).lines());
+		r.onChatLine("§aYou summoned your §7[Lvl 100] §6Parrot§a!");
+		assertEquals(List.of(drink), lines("shaft mine", 4_000).lines());
+		assertTrue(Reminder.coldBuff("§a§lBUFF! §fYou have gained §bCold Resistance IV§f! Press TAB or type /effects to view your active effects!"));
+		assertFalse(Reminder.coldBuff("Yum! You gain +1 Cold Resistance for 48 hours!"));
+		r.onCold(Reminder.potionTime(List.of("", "§bCold Resistance IV §f(51:12)")), 5_000);
+		assertEquals(List.of(), lines("shaft mine", 5_000).lines());
+		// Runs out inside (51:12 + 40%): told once, then reminded again.
+		r.onChatLine("§cAutopet §eequipped your §7[Lvl 100] §6Mammoth§e! §a§lVIEW RULE");
+		long end = 5_000 + 3_072_000L * 14 / 10;
+		r.onEffects(null, null, end - 1);
+		assertTrue(r.active(Food.COLD));
+		r.onEffects(null, null, end);
+		Reminder.Lines l = lines("shaft mine", end);
+		assertTrue(l.ended().contains(Food.COLD));
+		assertTrue(l.lines().containsAll(List.of(parrot, drink)));
+	}
+
+	@Test
+	void readsColdResistanceAndThePetInTheTab() {
+		assertEquals(Map.of(Food.COLD, 72 * 60_000L), Reminder.fromTab(List.of("Active Effects: (1)", " Cold Resistance IV: 1h 11m")).shown());
+		r.onPlace(true, false, true, 0);
+		r.onEffects(NONE, null, 0);
+		r.onEffects(NONE, null, 3_000);
+		r.onPetTab(List.of("Pet:", " [Lvl 100] Parrot"));
+		assertFalse(lines("shaft mine", 3_000).lines().stream().anyMatch((x) -> x.contains("Parrot")));
+		r.onChatLine("You equipped shaft mine!");
+		assertTrue(lines("shaft mine", 3_000).lines().stream().anyMatch((x) -> x.contains("Parrot")));
 	}
 
 	/** The potato only works in a mineshaft: running out elsewhere is not told, nor later. */

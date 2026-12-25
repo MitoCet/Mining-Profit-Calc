@@ -168,7 +168,7 @@ public final class SettingsScreen extends Screen {
 			(b) -> runInChat("mineshaft liste"));
 		// Food and loadout reminders (Mito, 2026-12-25).
 		food = add(colX[2], shaftY, colW, Component.empty(),
-			"Kazmaya değer mineshaft'te Chilled Pristine Potato, herhangi bir yerde kazarken Filet O' Fortune aktif değilse ekranda yazar; kazarken biterse sesli uyarır (/kazanc hatirlat yemek).",
+			"Kazmaya değer mineshaft'te Chilled Pristine Potato ve Cold Resistance potu (Parrot takılıyken), herhangi bir yerde kazarken Filet O' Fortune aktif değilse ekranda yazar; kazarken biterse sesli uyarır (/kazanc hatirlat yemek).",
 			(b) -> run("hatirlat yemek"));
 		mineLoadout = add(colX[0], shaftY + ROW, colW, Component.empty(),
 			"Mineshaft kazarken giydiğin loadout. Değiştirmek için o loadout'u oyunda giy, sonra buna bas (/kazanc hatirlat kazma <ad>).", (b) -> run("hatirlat kazma"));
@@ -283,7 +283,7 @@ public final class SettingsScreen extends Screen {
 		listRefresh.active = mod.shoppingList != null && mod.hasApiKey();
 		listDelete.active = mod.shoppingList != null;
 		gem.setMessage(onOff("Gem rehberi", mod.config.gemGuide));
-		food.setMessage(onOff("Yemek hatırlatma", mod.config.remindFood));
+		food.setMessage(onOff("Yemek/pot hatırlatma", mod.config.remindFood));
 		loadout.setMessage(onOff("Loadout hatırlatma", mod.config.remindLoadout));
 		mineLoadout.setMessage(Component.literal("Kazma: " + mod.config.mineLoadout));
 		spawnLoadout.setMessage(Component.literal("Spawn: " + mod.config.spawnLoadout));

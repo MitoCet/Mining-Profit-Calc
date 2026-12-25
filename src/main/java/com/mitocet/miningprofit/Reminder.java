@@ -11,7 +11,8 @@ import java.util.regex.Pattern;
 /**
  * Reminds about mining food and loadouts (Mito, 2026-12-25). In a mineshaft worth mining: wear the
  * mining loadout and eat the Chilled Pristine Potato. After leaving it, still in the mining loadout:
- * go back to the spawn loadout. While mining anywhere: eat the Filet O' Fortune. A food that runs
+ * go back to the spawn loadout. Also there: put the Parrot on (its Repeat ability makes potions last up
+ * to 40% longer) and use the Cold Resistance potion. While mining anywhere: eat the Filet O' Fortune. A food that runs
  * out while it is needed is told once. Only tells, never eats or changes anything. Pure logic, so it
  * is tested without the game.
  *
@@ -22,19 +23,24 @@ import java.util.regex.Pattern;
  */
 public final class Reminder {
 	public enum Food {
-		POTATO("Chilled Pristine Potato", "+0.1 Pristine"),
-		FILET("Filet O' Fortune", "+20 Fortune");
+		POTATO("Chilled Pristine Potato", "Chilled Pristine Potato", "+0.1 Pristine"),
+		FILET("Filet O' Fortune", "Filet O' Fortune", "+20 Fortune"),
+		/** A potion, told by its BUFF! chat line when used. +10 is tier IV. */
+		COLD("Cold Resistance", "Cold Resistance potu", "+10 Cold Resistance");
 
+		/** Its name in the effect lists. */
+		final String effect;
 		public final String title;
 		public final String gives;
 
-		Food(String title, String gives) {
+		Food(String effect, String title, String gives) {
+			this.effect = effect;
 			this.title = title;
 			this.gives = gives;
 		}
 	}
 
-	/** Both foods last an hour. */
+	/** Both foods last an hour; a potion of unknown length is taken as that long too. */
 	static final long FOOD_MS = 3_600_000;
 	/** A complete effect list has to lack a food this long before it counts as gone (the tab list comes in pieces). */
 	static final long GONE_MS = 3_000;
@@ -111,7 +117,7 @@ public final class Reminder {
 	private static boolean effect(String line, Map<Food, Long> shown) {
 		Matcher m = EFFECT.matcher(line);
 		if (!m.matches()) return false;
-		for (Food f : Food.values()) if (f.title.equals(m.group(1).trim())) shown.put(f, time(m.group(2)));
+		for (Food f : Food.values()) if (f.effect.equals(m.group(1).trim())) shown.put(f, time(m.group(2)));
 		return true;
 	}
 
@@ -129,6 +135,47 @@ public final class Reminder {
 			sum += Long.parseLong(m.group(1)) * unit;
 		}
 		return sum + unit;
+	}
+
+	private static final Pattern BUFF = Pattern.compile("BUFF! You (?:have gained|splashed yourself with|were splashed by .+ with) Cold Resistance [IVX]+!.*");
+	/** "Cold Resistance IV (51:12)" in the potion's lore. */
+	private static final Pattern POTION_TIME = Pattern.compile("Cold Resistance [IVX]+ \\((?:(\\d+):)?(\\d+):(\\d\\d)\\)");
+	/** From Mito's log; Hypixel's older line has no level (SkyHanni CurrentPetApi). */
+	private static final Pattern PET = Pattern.compile("(?:You summoned your|Autopet equipped your) (?:\\[Lvl \\d+] )?(.+?)(?: ✦)?!.*");
+	private static final Pattern PET_TAB = Pattern.compile("\\[Lvl \\d+] (?:\\[.*?] )?(.+?)(?: ✦)?");
+
+	/** The chat line of using (or being splashed with) a Cold Resistance potion. */
+	public static boolean coldBuff(String line) {
+		return BUFF.matcher(COLOR.matcher(line).replaceAll("").trim()).matches();
+	}
+
+	/** How long the potion with this lore lasts (ms); 0 = it is not a Cold Resistance potion. */
+	public static long potionTime(List<String> lore) {
+		for (String raw : lore) {
+			Matcher m = POTION_TIME.matcher(COLOR.matcher(raw).replaceAll("").trim());
+			if (!m.matches()) continue;
+			long h = m.group(1) == null ? 0 : Long.parseLong(m.group(1));
+			return ((h * 60 + Long.parseLong(m.group(2))) * 60 + Long.parseLong(m.group(3))) * 1000;
+		}
+		return 0;
+	}
+
+	/** Reads the pet from chat; a loadout can bring another pet without telling which. */
+	public void onChatLine(String line) {
+		String text = COLOR.matcher(line).replaceAll("").trim();
+		Matcher m = PET.matcher(text);
+		if (m.matches()) parrot = m.group(1).equals("Parrot");
+		else if (text.startsWith("You despawned your ") || equipped(line) != null) parrot = false;
+	}
+
+	/** The tab list's Pet widget, when it is there, knows better than the chat. */
+	public void onPetTab(List<String> lines) {
+		for (int i = 0; i + 1 < lines.size(); i++) {
+			if (!COLOR.matcher(lines.get(i)).replaceAll("").trim().equals("Pet:")) continue;
+			Matcher m = PET_TAB.matcher(COLOR.matcher(lines.get(i + 1)).replaceAll("").trim());
+			if (m.matches()) parrot = m.group(1).equals("Parrot");
+			return;
+		}
 	}
 
 	/** The loadout in "You equipped shaft mine!"; null for other lines, also "You equipped a <item>!". */
@@ -153,6 +200,8 @@ public final class Reminder {
 		long eatenAt = Long.MIN_VALUE / 2;
 	}
 
+	/** The Parrot is the pet that is out. */
+	private boolean parrot;
 	private final Map<Food, State> foods = new EnumMap<>(Food.class);
 	/** Foods that ran out and are not told yet. */
 	private final List<Food> ended = new ArrayList<>();
@@ -195,9 +244,18 @@ public final class Reminder {
 
 	/** The player ate one: its count in the inventory went down in the hand. */
 	public void onEaten(Food f, long now) {
+		start(f, FOOD_MS, now);
+	}
+
+	/** A Cold Resistance potion was used; ms = its length (0 = not known), longer with the Parrot. */
+	public void onCold(long ms, long now) {
+		start(Food.COLD, ms <= 0 ? FOOD_MS : parrot ? ms * 14 / 10 : ms, now);
+	}
+
+	private void start(Food f, long ms, long now) {
 		State s = foods.get(f);
 		s.active = s.known = true;
-		s.until = now + FOOD_MS;
+		s.until = now + ms;
 		s.eatenAt = now;
 		s.missingSince = -1;
 	}
@@ -264,15 +322,20 @@ public final class Reminder {
 	 */
 	public Lines lines(boolean food, boolean loadout, String worn, String mine, String spawn, long now) {
 		List<String> out = new ArrayList<>();
+		// The potion comes before the loadout, whose own pet then takes the Parrot's place.
+		if (food && worth && known(Food.COLD) && !active(Food.COLD)) {
+			if (!parrot) out.add("§6Pet: §fParrot §6tak §b(pot daha uzun sürer)");
+			out.add("§6İç: §f" + Food.COLD.title + " §b(" + Food.COLD.gives + ")");
+		}
 		if (loadout && worth && !same(worn, mine) && now - worthAt < LOADOUT_MS) out.add("§6Loadout: §f" + mine + " §6giy");
 		if (leftAt >= 0 && !same(worn, mine)) leftAt = -1;
 		if (loadout && leftAt >= 0 && now - leftAt < LOADOUT_MS) out.add("§6Loadout: §f" + spawn + " §6(geri dön)");
 		List<Food> told = new ArrayList<>();
 		for (Food f : Food.values()) {
-			boolean needed = food && (f == Food.POTATO ? worth : worth || mining(now));
+			boolean needed = food && (f == Food.FILET ? worth || mining(now) : worth);
 			if (!needed) continue;
 			if (ended.contains(f)) told.add(f);
-			if (known(f) && !active(f)) out.add("§6Ye: §f" + f.title + " §b(" + f.gives + ")");
+			if (f != Food.COLD && known(f) && !active(f)) out.add("§6Ye: §f" + f.title + " §b(" + f.gives + ")");
 		}
 		ended.clear();
 		return new Lines(out, told);
@@ -280,6 +343,6 @@ public final class Reminder {
 
 	/** A food is needed now but nothing shows whether it is active. */
 	public boolean unreadable(long now) {
-		return worth && !known(Food.POTATO) || (worth || mining(now)) && !known(Food.FILET);
+		return worth && !(known(Food.POTATO) && known(Food.COLD)) || (worth || mining(now)) && !known(Food.FILET);
 	}
 }

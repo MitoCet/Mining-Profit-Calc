@@ -663,6 +663,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 			if (shoppingList != null) shoppingList.onChatLine(Tracker.strip(line));
 			if (rngMeter.onChatLine(Tracker.strip(line), now)) save();
 			corpseLog.onChatLine(Tracker.strip(line), prices, now);
+			reminder.onChatLine(line);
+			if (Reminder.coldBuff(line)) reminder.onCold(coldPotionMs, now);
 			String loadout = Reminder.equipped(line);
 			if (loadout != null) {
 				config.wornLoadout = loadout;
@@ -1030,6 +1032,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 	private boolean blockHit;
 	private final Map<Reminder.Food, Integer> foodCounts = new java.util.EnumMap<>(Reminder.Food.class);
 	private Reminder.Food foodHeld;
+	/** Length of the last Cold Resistance potion in the hand (ms). */
+	private long coldPotionMs;
 	private boolean unreadableTold;
 
 	/** Twice a second, after shaftTick. */
@@ -1046,7 +1050,9 @@ public final class MiningProfitClient implements ClientModInitializer {
 		readFood(client, now);
 		// The text under the tab list; the field is opened like in skyhanni.classtweaker (LGPL-2.1).
 		Component footer = client.gui.hud.getTabList().footer;
-		reminder.onEffects(Reminder.fromTab(tabLines(client)), footer == null ? null : Reminder.fromFooter(footer.getString()), now);
+		List<String> tab = tabLines(client);
+		reminder.onPetTab(tab);
+		reminder.onEffects(Reminder.fromTab(tab), footer == null ? null : Reminder.fromFooter(footer.getString()), now);
 		List<String> sidebar = sidebarLines(client);
 		if ((hit || client.gameMode != null && client.gameMode.isDestroying()) && miningTool(client.player.getMainHandItem())
 			&& sidebar.stream().noneMatch((l) -> l.contains("The Catacombs"))) reminder.onMining(now);
@@ -1062,7 +1068,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		}
 		if (config.remindFood && !unreadableTold && reminder.unreadable(now) && now - joinedLevelAt(client, now) > 15_000) {
 			unreadableTold = true;
-			chat(Component.literal("§6[Kazanç] §eYemeklerin aktif mi okunamıyor§r: /tab ayarlarından 'Effects' widget'ını aç ve bütün efektleri göstersin. §7(kapatmak için /kazanc hatirlat yemek)"));
+			chat(Component.literal("§6[Kazanç] §eYemek ve potların aktif mi okunamıyor§r: /tab ayarlarından 'Effects' widget'ını aç ve bütün efektleri göstersin. §7(kapatmak için /kazanc hatirlat yemek)"));
 		}
 	}
 
@@ -1091,6 +1097,9 @@ public final class MiningProfitClient implements ClientModInitializer {
 			Integer before = foodCounts.put(f, n);
 			if (before != null && n == before - 1 && foodHeld == f && !menu) reminder.onEaten(f, now);
 		}
+		net.minecraft.world.item.component.ItemLore lore = client.player.getMainHandItem().get(net.minecraft.core.component.DataComponents.LORE);
+		long potion = lore == null ? 0 : Reminder.potionTime(lore.lines().stream().map(Component::getString).toList());
+		if (potion > 0) coldPotionMs = potion;
 		String held = Tracker.strip(client.player.getMainHandItem().getHoverName().getString()).trim();
 		foodHeld = null;
 		for (Reminder.Food f : Reminder.Food.values()) if (f.title.equals(held)) foodHeld = f;
@@ -1104,7 +1113,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	}
 
 	private String reminderStatus() {
-		return "Yemek hatırlatma " + (config.remindFood ? "§aaçık§r" : "kapalı") + ", loadout hatırlatma " + (config.remindLoadout ? "§aaçık§r" : "kapalı")
+		return "Yemek ve pot hatırlatma " + (config.remindFood ? "§aaçık§r" : "kapalı") + ", loadout hatırlatma " + (config.remindLoadout ? "§aaçık§r" : "kapalı")
 			+ ". Kazma: " + config.mineLoadout + ", spawn: " + config.spawnLoadout + ", üstündeki: " + (config.wornLoadout == null ? "bilinmiyor" : config.wornLoadout)
 			+ ". §7(/kazanc hatirlat yemek | loadout | kazma <ad> | spawn <ad>)";
 	}
@@ -1117,7 +1126,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			case "yemek" -> {
 				config.remindFood = !config.remindFood;
 				save();
-				return done(c, "Yemek hatırlatma " + (config.remindFood ? "açık." : "kapalı."));
+				return done(c, "Yemek ve pot hatırlatma " + (config.remindFood ? "açık." : "kapalı."));
 			}
 			case "loadout" -> {
 				config.remindLoadout = !config.remindLoadout;
