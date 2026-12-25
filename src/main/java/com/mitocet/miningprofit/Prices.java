@@ -8,6 +8,8 @@ import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Unit values from the site's price collector (mod-values.json on the data branch).
@@ -22,6 +24,17 @@ public final class Prices {
 	 * storage, never to a sack or the inventory; the API check compares it with the essence total.
 	 */
 	public static final String FOSSIL_ESSENCE = "ESSENCE_FOSSIL";
+
+	/**
+	 * Corpse loot whose values carry no name (NEU has none for books and
+	 * dyes, nor the site for this chestplate): the name in the chat list, or they would not count.
+	 */
+	private static final Map<String, String> LOOT_NAMES = Map.of(
+		"ENCHANTMENT_ICE_COLD_1", "Ice Cold I",
+		"DYE_FROSTBITTEN", "Frostbitten Dye",
+		"DEAD_MANS_CHESTPLATE", "Dead Man's Chestplate");
+	/** "Enchanted Book (Ice Cold I)" in a loot list, as SkyHanni's ItemUtils.readBookType reads it (LGPL-2.1). */
+	private static final Pattern BOOK = Pattern.compile("^Enchanted Book \\((.+)\\)$");
 
 	public record Item(String id, String name, double value, String family) {
 		public boolean mining() {
@@ -61,6 +74,7 @@ public final class Prices {
 		for (Map.Entry<String, JsonElement> e : root.getAsJsonObject("items").entrySet()) {
 			JsonObject o = e.getValue().getAsJsonObject();
 			String name = o.has("name") ? o.get("name").getAsString() : null;
+			if (name == null) name = LOOT_NAMES.get(e.getKey());
 			String fam = o.has("fam") ? o.get("fam").getAsString() : null;
 			if (e.getKey().equals(FOSSIL_ESSENCE)) {
 				if (name == null) name = "Fossil Essence";
@@ -108,7 +122,8 @@ public final class Prices {
 	}
 
 	public Item byName(String name) {
-		return byName.get(key(name));
+		Matcher book = BOOK.matcher(name.replaceAll("§.", "").trim());
+		return byName.get(key(book.matches() ? book.group(1) : name));
 	}
 
 	public Item byId(String id) {

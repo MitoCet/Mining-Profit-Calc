@@ -45,7 +45,6 @@ public final class CorpseLog {
 	private static final Pattern HEADER = Pattern.compile("(LAPIS|UMBER|TUNGSTEN|VANGUARD) CORPSE LOOT!");
 	/** Loot whose name the site's values do not have (Prices.key -> item id). */
 	private static final Map<String, String> IDS = Map.of(
-		"dead man s chestplate", "DEAD_MANS_CHESTPLATE",
 		"aquamarine crystal", "AQUAMARINE_CRYSTAL", "citrine crystal", "CITRINE_CRYSTAL", "onyx crystal", "ONYX_CRYSTAL",
 		"opal crystal", "OPAL_CRYSTAL", "peridot crystal", "PERIDOT_CRYSTAL");
 	private static final String ICE_COLD = "ENCHANTMENT_ICE_COLD_1";
@@ -158,8 +157,7 @@ public final class CorpseLog {
 		String key = Prices.key(a.name());
 		if (key.contains("powder")) return;
 		Prices.Item item = prices.byName(a.name());
-		String id = item != null ? item.id() : key.contains("ice cold") ? ICE_COLD : IDS.getOrDefault(key, a.name());
-		if (item == null) item = prices.byId(id);
+		String id = item != null ? item.id() : IDS.getOrDefault(key, a.name());
 		open.items.merge(id, a.count(), Double::sum);
 		if (item != null) open.coins += item.value() * a.count();
 	}

@@ -23,6 +23,11 @@ class TrackerTest {
 		 "ENCHANTED_BREAD":{"v":300,"name":"Enchanted Bread"},
 		 "GLACITE_AMALGAMATION":{"v":2000000,"name":"Glacite Amalgamation"},
 		 "ESSENCE_FOSSIL":{"v":1500},
+		 "GOBLIN_EGG_GREEN":{"v":1000,"name":"Green Goblin Egg"},
+		 "TUSK_FOSSIL":{"v":120000,"name":"Tusk Fossil"},
+		 "ENCHANTMENT_ICE_COLD_1":{"v":5000000},
+		 "DYE_FROSTBITTEN":{"v":290000000},
+		 "DEAD_MANS_CHESTPLATE":{"v":147000},
 		 "GLACITE_JEWEL":{"v":100000,"name":"Glacite Jewel"},
 		 "FINE_ONYX_GEM":{"v":30000,"fam":"GEM_ONYX","name":"Fine Onyx Gemstone"}
 		}}""");
@@ -389,7 +394,7 @@ class TrackerTest {
 		t.onChatLine("    Glacite Powder x5,550", 1000);
 		t.onChatLine("\u25ac\u25ac\u25ac", 1000);
 		double corpse = t.sessionCoins;
-		assertEquals(40 * 400, corpse, 1e-9);
+		assertEquals(40 * 400 + 2 * 1000, corpse, 1e-9);
 		// The list shows the Tungsten mined, hides the 40 Onyx and the 2 eggs from the loot.
 		double c = t.onSackMessage(List.of("Added items:\n  +1,000 Tungsten (Mining Sack)\n  +42 other items.\n"), 5000);
 		assertEquals(1000 * 100, c, 1e-9);
@@ -770,5 +775,28 @@ class TrackerTest {
 		t.stop(3000);
 		assertEquals(0, t.onFossilBlocks(4, 4000), 1e-9);
 		assertEquals(32, seen[0]);
+	}
+
+	@Test
+	void corpseLootWithoutNameInTheValuesCounts() {
+		Tracker t = running();
+		t.onChatLine("LAPIS CORPSE LOOT!", 1000);
+		t.onChatLine("REWARDS", 1000);
+		assertEquals(5_000_000, t.onChatLine("    §r§fEnchanted Book (Ice Cold I§r§f)", 1000), 1e-9);
+		assertEquals(290_000_000, t.onChatLine("    §r§9Frostbitten Dye", 1000), 1e-9);
+		assertEquals(147_000, t.onChatLine("    §r§6Dead Man's Chestplate", 1000), 1e-9);
+		assertEquals(295_147_000, t.sessionBreakdown.total(Breakdown.CORPSE), 1e-9);
+	}
+
+	@Test
+	void unknownCorpseLootWarns() {
+		Tracker t = running();
+		t.onChatLine("VANGUARD CORPSE LOOT!", 1000);
+		t.onChatLine("REWARDS", 1000);
+		t.onChatLine("Glacite Powder x5,000", 1000);
+		t.onChatLine("Onyx Crystal", 1000);
+		assertTrue(t.warnings.isEmpty());
+		assertEquals(0, t.onChatLine("Yeni Item x3", 1000), 1e-9);
+		assertEquals(List.of("Corpse'tan fiyatı bilinmeyen item çıktı, sayılmadı: Yeni Item"), t.warnings);
 	}
 }

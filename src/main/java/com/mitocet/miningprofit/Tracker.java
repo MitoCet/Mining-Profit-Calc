@@ -31,6 +31,7 @@ import java.util.regex.Pattern;
  * - Fossil Essence from the Fossil Excavator ("EXCAVATION COMPLETE" and its reward lines): it goes to
  *   the essence storage, not to a sack or the inventory, so it is counted from that message.
  *   The other rewards are not read here (mining items count from the sacks). Mito, 2026-12-24.
+ *   Fossils and the rest are not counted on purpose. Mito, 2026-12-25.
  * - Fossil Essence from fossil blocks in a Glacite Mineshaft: by the blocks broken, see
  *   {@link FossilBlocks} and {@link #onFossilBlocks}. Mito, 2026-12-24.
  * - Frozen corpse loot ("... CORPSE LOOT!" then "REWARDS"): every priced item counts, also those
@@ -1016,7 +1017,14 @@ public final class Tracker {
 			corpseItems.put(key(name), new Credit((seen == null ? 0 : seen.count) + count, now + CORPSE_CREDIT_MS));
 		}
 		Prices.Item item = prices.get().byName(name);
-		if (item == null) return 0;
+		if (item == null) {
+			// Never skip loot silently: only powder and crystals cannot be sold.
+			String low = name.toLowerCase(java.util.Locale.ROOT);
+			if (running() && prices.get().loaded() && !low.contains("powder") && !low.endsWith("crystal")) {
+				warn("Corpse'tan fiyatı bilinmeyen item çıktı, sayılmadı: " + name);
+			}
+			return 0;
+		}
 		if (item.mining() && corpseMining != null) corpseMining.accept(item.id(), Math.round(count));
 		if (!running()) return 0;
 		if (item.mining()) {
