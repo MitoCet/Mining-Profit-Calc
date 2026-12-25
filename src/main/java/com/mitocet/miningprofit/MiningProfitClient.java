@@ -279,6 +279,14 @@ public final class MiningProfitClient implements ClientModInitializer {
 					if (meterMenu == s) meterMenu = null;
 				});
 			}
+			// /effects: which foods are active and for how long.
+			if (Reminder.isEffectsMenu(screen.getTitle().getString())) {
+				effectsMenu = screen;
+				effectsItems = effectsRead = List.of();
+				ScreenEvents.remove(screen).register((s) -> {
+					if (effectsMenu == s) effectsMenu = null;
+				});
+			}
 			// The Forge: what is in its slots counts for the forge plan (2/4 …) while it is open.
 			if (FORGE_MENU.equals(Tracker.strip(screen.getTitle().getString()).trim())) {
 				forgeOpen = true;
@@ -352,6 +360,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			// Every tick: a claimed slot is seen empty before a new job is put there.
 			if (forgeOpen && shoppingList != null && client.player != null) readForge(client.player);
 			if (meterMenu != null && client.player != null && ticks % 5 == 0) readMeter(client.player);
+			if (effectsMenu != null && client.player != null && ticks % 4 == 0) readEffects(client.player);
 			if (client.player != null && ticks % 100 == 50) readDrills(client.player);
 			autoCheckTick(client);
 			// The menu key (Controls → Mining Profit Calc, unbound by default).
@@ -808,6 +817,36 @@ public final class MiningProfitClient implements ClientModInitializer {
 		});
 	}
 
+	/** The open /effects menu (Mito opens it), and its items at the last look. */
+	private net.minecraft.client.gui.screens.Screen effectsMenu;
+	private List<RngMeter.Item> effectsItems = List.of();
+	/** What was read last: the times in the menu stand still, so the same items are not read twice. */
+	private List<RngMeter.Item> effectsRead = List.of();
+
+	private void readEffects(LocalPlayer player) {
+		List<RngMeter.Item> items = menuItems(player);
+		// They arrive a moment after it opens: read once two looks show as many.
+		boolean ready = !items.isEmpty() && items.size() == effectsItems.size();
+		effectsItems = items;
+		if (!ready || items.equals(effectsRead)) return;
+		effectsRead = items;
+		long now = System.currentTimeMillis();
+		String title = effectsMenu.getTitle().getString();
+		if (config.debugLog) for (RngMeter.Item i : items) debug.simple("effect " + title + " | " + i.name() + " | " + String.join(" | ", i.lore()), now);
+		reminder.onEffectsMenu(title, items, now);
+	}
+
+	/** What is in the open menu itself, without the empty panes. */
+	private static List<RngMeter.Item> menuItems(LocalPlayer player) {
+		List<RngMeter.Item> items = new java.util.ArrayList<>();
+		for (net.minecraft.world.inventory.Slot slot : player.containerMenu.slots) {
+			if (slot.container == player.getInventory() || slot.getItem().isEmpty()) continue;
+			RngMeter.Item item = meterItem(slot.getItem());
+			if (!item.name().isBlank()) items.add(item);
+		}
+		return items;
+	}
+
 	private void readMeter(LocalPlayer player) {
 		Inventory inv = player.getInventory();
 		List<RngMeter.Item> items = new java.util.ArrayList<>();
@@ -1035,6 +1074,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	/** Length of the last Cold Resistance potion in the hand (ms). */
 	private long coldPotionMs;
 	private boolean unreadableTold;
+	private boolean effectsLoaded;
 
 	/** Twice a second, after shaftTick. */
 	private void reminderTick(Minecraft client) {
@@ -1046,6 +1086,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 			return;
 		}
 		long now = System.currentTimeMillis();
+		if (!effectsLoaded) {
+			effectsLoaded = true;
+			reminder.load(config.effectsUntil, now);
+		}
 		// Also with the reminders off, so they know everything when turned on.
 		readFood(client, now);
 		// The text under the tab list; the field is opened like in skyhanni.classtweaker (LGPL-2.1).
@@ -1053,6 +1097,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 		List<String> tab = tabLines(client);
 		reminder.onPetTab(tab);
 		reminder.onEffects(Reminder.fromTab(tab), footer == null ? null : Reminder.fromFooter(footer.getString()), now);
+		Map<String, Long> effects = reminder.saved();
+		if (Reminder.changed(config.effectsUntil, effects)) {
+			config.effectsUntil = effects;
+			save();
+		}
 		List<String> sidebar = sidebarLines(client);
 		if ((hit || client.gameMode != null && client.gameMode.isDestroying()) && miningTool(client.player.getMainHandItem())
 			&& sidebar.stream().noneMatch((l) -> l.contains("The Catacombs"))) reminder.onMining(now);
@@ -1068,7 +1117,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		}
 		if (config.remindFood && !unreadableTold && reminder.unreadable(now) && now - joinedLevelAt(client, now) > 15_000) {
 			unreadableTold = true;
-			chat(Component.literal("§6[Kazanç] §eYemek ve potların aktif mi okunamıyor§r: /tab ayarlarından 'Effects' widget'ını aç ve bütün efektleri göstersin. §7(kapatmak için /kazanc hatirlat yemek)"));
+			chat(Component.literal("§6[Kazanç] §eYemek ve potların aktif mi bilinmiyor§r: bir kez /effects yazıp menüyü aç (birden çok sayfaysa hepsine bak). §7(kapatmak için /kazanc hatirlat yemek)"));
 		}
 	}
 
@@ -1113,7 +1162,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 	}
 
 	private String reminderStatus() {
-		return "Yemek ve pot hatırlatma " + (config.remindFood ? "§aaçık§r" : "kapalı") + ", loadout hatırlatma " + (config.remindLoadout ? "§aaçık§r" : "kapalı")
+		long now = System.currentTimeMillis();
+		String foods = String.join(", ", java.util.Arrays.stream(Reminder.Food.values()).map((f) -> f.title + ": "
+			+ (!reminder.known(f) ? "§ebilinmiyor (/effects aç)§r" : reminder.active(f) ? "§a" + Math.max(1, reminder.left(f, now) / 60_000) + " dk§r" : "aktif değil")).toList());
+		return foods + ". Yemek ve pot hatırlatma " + (config.remindFood ? "§aaçık§r" : "kapalı") + ", loadout hatırlatma " + (config.remindLoadout ? "§aaçık§r" : "kapalı")
 			+ ". Kazma: " + config.mineLoadout + ", spawn: " + config.spawnLoadout + ", üstündeki: " + (config.wornLoadout == null ? "bilinmiyor" : config.wornLoadout)
 			+ ". §7(/kazanc hatirlat yemek | loadout | kazma <ad> | spawn <ad>)";
 	}

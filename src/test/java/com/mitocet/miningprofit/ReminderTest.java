@@ -186,4 +186,58 @@ class ReminderTest {
 		assertEquals(List.of(), l.ended());
 		assertEquals(List.of("§6Ye: §fChilled Pristine Potato §b(+0.1 Pristine)"), l.lines());
 	}
+
+	private static RngMeter.Item item(String name, String... lore) {
+		return new RngMeter.Item(name, List.of(lore));
+	}
+
+	@Test
+	void readsTheEffectsMenu() {
+		assertTrue(Reminder.isEffectsMenu("§8(1/2) Active Effects"));
+		assertTrue(Reminder.isEffectsMenu("Active Effects"));
+		assertFalse(Reminder.isEffectsMenu("Toggle Potion Effects"));
+		assertEquals(((105 * 60 + 1) * 60 + 34) * 1000L, Reminder.menuTime(List.of("§7Gain", "§7Remaining: §f105:01:34")));
+		assertEquals(((49 * 60) + 6) * 1000L, Reminder.menuTime(List.of("Remaining: 49:06")));
+		assertEquals(-1, Reminder.menuTime(List.of("Gain +10 Cold Resistance.")));
+		r.onEffectsMenu("Active Effects", List.of(item("§aFilet O' Fortune I", "§7Remaining: §f49:06"), item("Close")), 0);
+		assertTrue(r.active(Food.FILET));
+		assertEquals(2_946_000, r.left(Food.FILET, 0));
+		assertTrue(r.known(Food.POTATO) && !r.active(Food.POTATO));
+		// Counted down after the menu closed; the tab list has no effects.
+		r.onEffects(null, null, 2_945_000);
+		assertTrue(r.active(Food.FILET));
+		r.onEffects(null, null, 2_946_000);
+		assertFalse(r.active(Food.FILET));
+	}
+
+	/** A food is only missing once every page was seen. */
+	@Test
+	void effectsMenuPages() {
+		r.onEffectsMenu("(1/2) Active Effects", List.of(item("Cold Resistance IV", "Remaining: 12:34")), 0);
+		assertTrue(r.active(Food.COLD));
+		assertFalse(r.known(Food.POTATO));
+		r.onEffectsMenu("(2/2) Active Effects", List.of(item("Chilled Pristine Potato I", "Remaining: 5:00")), 5_000);
+		assertTrue(r.active(Food.COLD) && r.active(Food.POTATO));
+		assertTrue(r.known(Food.FILET) && !r.active(Food.FILET));
+		Reminder other = new Reminder();
+		other.onEffectsMenu("(1/2) Active Effects", List.of(item("Speed II")), 0);
+		other.onEffectsMenu("(2/2) Active Effects", List.of(item("Haste IV")), Reminder.PAGES_MS + 1);
+		assertFalse(other.known(Food.COLD));
+		other.onEffectsMenu("Active Effects", List.of(item("Speed II"), item("Next Page")), 200_000);
+		assertFalse(other.known(Food.COLD));
+	}
+
+	@Test
+	void keptOverARestart() {
+		r.onEffectsMenu("Active Effects", List.of(item("Filet O' Fortune I", "Remaining: 30:00"), item("Cold Resistance IV", "Remaining: 1:00")), 0);
+		Reminder next = new Reminder();
+		next.load(r.saved(), 600_000);
+		assertTrue(next.active(Food.FILET));
+		assertEquals(1_200_000, next.left(Food.FILET, 600_000));
+		assertTrue(next.known(Food.COLD) && !next.active(Food.COLD));
+		assertTrue(next.known(Food.POTATO) && !next.active(Food.POTATO));
+		assertFalse(Reminder.changed(r.saved(), r.saved()));
+		assertTrue(Reminder.changed(null, r.saved()));
+		assertFalse(Reminder.changed(null, new Reminder().saved()));
+	}
 }

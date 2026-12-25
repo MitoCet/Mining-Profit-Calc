@@ -53,7 +53,7 @@ Kısayol tuşu: Ayarlar → Kontroller → Tuş atamaları → Mining Profit Cal
 - Kazmaya değer mineshaft'e girince ekranda: kazma loadout'unu giy, Chilled Pristine Potato ve Filet O' Fortune aktif değilse ye, Cold Resistance potu aktif değilse Parrot'u tak ve potu iç (Parrot potları %40'a kadar uzatır). Aktif olanlar yazmaz, içeride biterse yeniden yazar. Yapınca satır kendiliğinden kaybolur.
 - Mineshaft'ten çıkınca üstünde hâlâ kazma loadout'u varsa: spawn loadout'una dön. Loadout satırları en fazla 3 dk kalır.
 - Herhangi bir yerde kazarken Filet O' Fortune aktif değilse: ye. Kazarken bir yemek biterse "bitti!" yazar ve ses çalar.
-- Yemekler tab listesindeki **Effects** widget'ından okunur; kapalıysa mod bir kez sohbete yazar. Loadout sohbetteki "You equipped …!" mesajından okunur. Biçimler Surveyor'dan (LGPL-3.0) ve SkyHanni'den (LGPL-2.1), yemek bilgileri [wiki](https://hypixelskyblock.minecraft.wiki/)'den. Mod sadece hatırlatır, yemek yemez, loadout değiştirmez. Oyunda denenmedi.
+- Neyin aktif olduğu ve kalan süre **/effects** menüsünü açınca okunur (SkyHanni gibi). Bir kez açman yeter (birden çok sayfaysa hepsine bak); hiç bilinmiyorsa mod bir kez sohbete yazar, menüyü kendisi açmaz. Sonra süreyi mod sayar (oyunu kapatınca da), yediğini ve içtiğin potu kendisi görür. `/kazanc hatirlat` kalan süreleri yazar; yanlışsa /effects'i tekrar aç. Tab listesinde Effects kısmı varsa o da okunur. Loadout sohbetteki "You equipped …!" mesajından okunur. Biçimler Surveyor'dan (LGPL-3.0) ve SkyHanni'den (LGPL-2.1), yemek bilgileri [wiki](https://hypixelskyblock.minecraft.wiki/)'den. Mod sadece hatırlatır, yemek yemez, loadout değiştirmez. Oyunda denenmedi.
 
 ### Session geçmişi (`/kazanc gecmis`)
 
