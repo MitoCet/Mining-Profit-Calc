@@ -453,13 +453,14 @@ public final class SackCheck {
 		return out;
 	}
 
-	/** The sack counts and the profile's Fossil Essence total (members[uuid].currencies.essence.FOSSIL.current). */
+	/**
+	 * The sack counts and the profile's Fossil Essence total. Hypixel keeps that one apart from the other
+	 * essences: members[uuid].glacite_player_data.fossil_dust, left out while it is 0.
+	 */
 	public static Map<String, Long> parseCounts(String json, String uuid) {
 		Map<String, Long> out = new HashMap<>(parseSacks(json, uuid));
-		JsonObject o = obj(parseMember(json, uuid), "currencies");
-		if (o != null) o = obj(o, "essence");
-		if (o != null) o = obj(o, "FOSSIL");
-		if (o != null && o.has("current")) out.put(Prices.FOSSIL_ESSENCE, o.get("current").getAsLong());
+		JsonObject o = obj(parseMember(json, uuid), "glacite_player_data");
+		if (o != null) out.put(Prices.FOSSIL_ESSENCE, o.has("fossil_dust") ? o.get("fossil_dust").getAsLong() : 0L);
 		return out;
 	}
 

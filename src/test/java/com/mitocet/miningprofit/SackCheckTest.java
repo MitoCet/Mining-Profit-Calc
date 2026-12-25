@@ -339,9 +339,12 @@ class SackCheckTest {
 	void essenceTotalFromTheProfile() {
 		String json = """
 			{"success":true,"profiles":[{"selected":true,"members":{"abc":{
-			 "currencies":{"essence":{"WITHER":{"current":5},"FOSSIL":{"current":14997}}},
+			 "currencies":{"essence":{"WITHER":{"current":5}}},
+			 "glacite_player_data":{"fossil_dust":14997.0,"mineshafts_entered":3},
 			 "inventory":{"sacks_counts":{"TUNGSTEN":42}}}}}]}""";
 		assertEquals(Map.of("TUNGSTEN", 42L, "ESSENCE_FOSSIL", 14997L), SackCheck.parseCounts(json, "abc"));
+		assertEquals(0L, SackCheck.parseCounts(json.replace("\"fossil_dust\":14997.0,", ""), "abc").get("ESSENCE_FOSSIL"));
+		assertFalse(SackCheck.parseCounts(json.replace("glacite_player_data", "x"), "abc").containsKey("ESSENCE_FOSSIL"));
 	}
 
 	@Test
