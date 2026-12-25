@@ -88,8 +88,8 @@ public final class Config {
 	public String spawnLoadout = "shaft spawn";
 	/** The last loadout equipped; null = not seen yet. */
 	public String wornLoadout;
-	/** When each food or potion runs out (Reminder.saved); null = nothing known yet. */
-	public java.util.Map<String, Long> effectsUntil;
+	/** What is left of each food or potion in ms (Reminder.saved); null = nothing known yet. */
+	public java.util.Map<String, Long> effectsLeft;
 	/** Frozen Corpse RNG Meter, milestone and selected drop for the site (RngMeter). */
 	public RngMeter.State meter = new RngMeter.State();
 	/** What was put into the forge for that plan (ShoppingList.Placed); null = nothing yet. */

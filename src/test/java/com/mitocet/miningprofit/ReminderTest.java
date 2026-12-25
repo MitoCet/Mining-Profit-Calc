@@ -227,17 +227,37 @@ class ReminderTest {
 		assertFalse(other.known(Food.COLD));
 	}
 
+	/** Time does not pass while the game is closed (Mito). */
 	@Test
 	void keptOverARestart() {
-		r.onEffectsMenu("Active Effects", List.of(item("Filet O' Fortune I", "Remaining: 30:00"), item("Cold Resistance IV", "Remaining: 1:00")), 0);
+		r.onTime(0);
+		r.onEffectsMenu("Active Effects", List.of(item("Filet O' Fortune I", "Remaining: 30:00")), 0);
+		for (long t = 0; t <= 60_000; t += 500) r.onTime(t);
+		// Closing the game from a lobby long after: only the minute in SkyBlock counts.
 		Reminder next = new Reminder();
-		next.load(r.saved(), 600_000);
+		long later = 86_400_000;
+		next.load(r.saved(), later);
+		next.onTime(later);
 		assertTrue(next.active(Food.FILET));
-		assertEquals(1_200_000, next.left(Food.FILET, 600_000));
+		assertEquals(29 * 60_000, next.left(Food.FILET, later));
 		assertTrue(next.known(Food.COLD) && !next.active(Food.COLD));
-		assertTrue(next.known(Food.POTATO) && !next.active(Food.POTATO));
 		assertFalse(Reminder.changed(r.saved(), r.saved()));
 		assertTrue(Reminder.changed(null, r.saved()));
 		assertFalse(Reminder.changed(null, new Reminder().saved()));
+		assertTrue(Reminder.changed(Map.of("FILET", 30_000L), Map.of("FILET", 0L)));
+	}
+
+	/** Nor while in a lobby or another game. */
+	@Test
+	void stopsOutsideSkyBlock() {
+		r.onTime(0);
+		r.onEffectsMenu("Active Effects", List.of(item("Filet O' Fortune I", "Remaining: 10:00")), 0);
+		r.onTime(500);
+		r.onTime(3_600_500);
+		r.onEffects(null, null, 3_600_500);
+		assertTrue(r.active(Food.FILET));
+		assertEquals(599_500, r.left(Food.FILET, 3_600_500));
+		r.onChatLine("§aYou cleared all of your active effects!");
+		assertFalse(r.active(Food.FILET));
 	}
 }

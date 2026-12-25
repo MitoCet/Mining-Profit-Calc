@@ -1088,8 +1088,9 @@ public final class MiningProfitClient implements ClientModInitializer {
 		long now = System.currentTimeMillis();
 		if (!effectsLoaded) {
 			effectsLoaded = true;
-			reminder.load(config.effectsUntil, now);
+			reminder.load(config.effectsLeft, now);
 		}
+		reminder.onTime(now);
 		// Also with the reminders off, so they know everything when turned on.
 		readFood(client, now);
 		// The text under the tab list; the field is opened like in skyhanni.classtweaker (LGPL-2.1).
@@ -1097,11 +1098,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		List<String> tab = tabLines(client);
 		reminder.onPetTab(tab);
 		reminder.onEffects(Reminder.fromTab(tab), footer == null ? null : Reminder.fromFooter(footer.getString()), now);
-		Map<String, Long> effects = reminder.saved();
-		if (Reminder.changed(config.effectsUntil, effects)) {
-			config.effectsUntil = effects;
-			save();
-		}
+		if (Reminder.changed(config.effectsLeft, reminder.saved())) save();
 		List<String> sidebar = sidebarLines(client);
 		if ((hit || client.gameMode != null && client.gameMode.isDestroying()) && miningTool(client.player.getMainHandItem())
 			&& sidebar.stream().noneMatch((l) -> l.contains("The Catacombs"))) reminder.onMining(now);
@@ -1162,9 +1159,9 @@ public final class MiningProfitClient implements ClientModInitializer {
 	}
 
 	private String reminderStatus() {
-		long now = System.currentTimeMillis();
+		Map<String, Long> left = reminder.saved();
 		String foods = String.join(", ", java.util.Arrays.stream(Reminder.Food.values()).map((f) -> f.title + ": "
-			+ (!reminder.known(f) ? "§ebilinmiyor (/effects aç)§r" : reminder.active(f) ? "§a" + Math.max(1, reminder.left(f, now) / 60_000) + " dk§r" : "aktif değil")).toList());
+			+ (!reminder.known(f) ? "§ebilinmiyor (/effects aç)§r" : reminder.active(f) ? "§a" + Math.max(1, left.get(f.name()) / 60_000) + " dk§r" : "aktif değil")).toList());
 		return foods + ". Yemek ve pot hatırlatma " + (config.remindFood ? "§aaçık§r" : "kapalı") + ", loadout hatırlatma " + (config.remindLoadout ? "§aaçık§r" : "kapalı")
 			+ ". Kazma: " + config.mineLoadout + ", spawn: " + config.spawnLoadout + ", üstündeki: " + (config.wornLoadout == null ? "bilinmiyor" : config.wornLoadout)
 			+ ". §7(/kazanc hatirlat yemek | loadout | kazma <ad> | spawn <ad>)";
@@ -2605,6 +2602,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		config.sessionStart = tracker.sessionStart;
 		config.sessionBreakdown = tracker.sessionBreakdown;
 		config.totalBreakdown = tracker.totalBreakdown;
+		if (effectsLoaded) config.effectsLeft = reminder.saved();
 		config.save(configFile);
 	}
 }

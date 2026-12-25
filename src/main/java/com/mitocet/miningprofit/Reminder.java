@@ -20,7 +20,8 @@ import java.util.regex.Pattern;
  * the tab list and its footer, and "You equipped <loadout>!", are read the way Surveyor does it
  * (github.com/forenick/Surveyor, LGPL-3.0: EffectText, patterns.txt); the effect names are also
  * SkyHanni's (NonGodPotEffect, EffectApi; LGPL-2.1, github.com/hannibal002/SkyHanni). The /effects menu is
- * read like SkyHanni's EffectApi does (title, "Remaining: 105:01:34", the end kept over a game restart).
+ * read like SkyHanni's EffectApi does (title, "Remaining: 105:01:34"). Time only passes while the player
+ * is in SkyBlock (Mito); what is left is kept over a game restart.
  */
 public final class Reminder {
 	public enum Food {
@@ -164,6 +165,14 @@ public final class Reminder {
 	/** Reads the pet from chat; a loadout can bring another pet without telling which. */
 	public void onChatLine(String line) {
 		String text = COLOR.matcher(line).replaceAll("").trim();
+		// SkyHanni NonGodPotEffectDisplay (milk, or the menu's own button).
+		if (text.equals("You cleared all of your active effects!")) {
+			for (State s : foods.values()) {
+				s.active = false;
+				s.known = true;
+			}
+			return;
+		}
 		Matcher m = PET.matcher(text);
 		if (m.matches()) parrot = m.group(1).equals("Parrot");
 		else if (text.startsWith("You despawned your ") || equipped(line) != null) parrot = false;
@@ -332,11 +341,23 @@ public final class Reminder {
 		s.missingSince = -1;
 	}
 
-	/** For the config: when each known food runs out, 0 = not active. */
+	/** Longer than this without onTime: the game was closed or the player was out of SkyBlock. */
+	static final long AWAY_MS = 3_000;
+	/** The last time in SkyBlock; -1 = not yet. */
+	private long clock = -1;
+
+	/** Twice a second in SkyBlock, before everything else: the time away from it does not count. */
+	public void onTime(long now) {
+		long away = now - clock;
+		if (clock >= 0 && away > AWAY_MS) for (State s : foods.values()) if (s.active) s.until += away;
+		clock = now;
+	}
+
+	/** For the config: what is left of each known food (ms) when last in SkyBlock, 0 = not active. */
 	public Map<String, Long> saved() {
 		Map<String, Long> out = new java.util.TreeMap<>();
 		foods.forEach((f, s) -> {
-			if (s.known) out.put(f.name(), s.active ? s.until : 0L);
+			if (s.known) out.put(f.name(), s.active ? Math.max(1, s.until - clock) : 0L);
 		});
 		return out;
 	}
@@ -345,18 +366,18 @@ public final class Reminder {
 	public void load(Map<String, Long> saved, long now) {
 		if (saved == null) return;
 		foods.forEach((f, s) -> {
-			Long until = saved.get(f.name());
-			if (until == null) return;
+			Long left = saved.get(f.name());
+			if (left == null) return;
 			s.known = true;
-			s.active = until > now;
-			s.until = until;
+			s.active = left > 0;
+			s.until = now + left;
 		});
 	}
 
-	/** Worth saving again: another food state, or a time off by more than the tab list's rounding. */
+	/** Worth saving again: another food state, or a time that moved on (a crash loses at most this much). */
 	static boolean changed(Map<String, Long> before, Map<String, Long> after) {
 		if (before == null || !before.keySet().equals(after.keySet())) return !after.isEmpty();
-		return after.entrySet().stream().anyMatch((e) -> Math.abs(e.getValue() - before.get(e.getKey())) > 90_000);
+		return after.entrySet().stream().anyMatch((e) -> (e.getValue() == 0) != (before.get(e.getKey()) == 0) || Math.abs(e.getValue() - before.get(e.getKey())) > 90_000);
 	}
 
 	public boolean active(Food f) {
