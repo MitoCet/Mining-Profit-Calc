@@ -138,7 +138,7 @@ public final class SettingsScreen extends Screen {
 		int forgeY = forgeTop();
 		// Each column split in two so every forge subcommand has a button (rule: every command in the menu).
 		add(colX[0], forgeY, half, Component.literal("Panodan yükle"),
-			"Forge planını panodan yükler. Sitede Forge planı sekmesi → 'Mod için kopyala'dan sonra bas: alışveriş listesi solda açılır (/kazanc forge yukle). Sack ve storage sayıları API'den alınır (/kazanc forge yenile).",
+			"Forge planını panodan yükler (sitedeki 'Moda gönder' çalışırsa gerekmez). Sitede Forge planı sekmesi → 'Mod için kopyala'dan sonra bas: alışveriş listesi solda açılır (/kazanc forge yukle). Sack ve storage sayıları API'den alınır (/kazanc forge yenile).",
 			(b) -> runInChat("forge yukle"));
 		listRefresh = add(colX[0] + half + 4, forgeY, colW - half - 4, Component.literal("Yenile"),
 			"Listedeki sack ve storage sayılarını API'den tekrar alır (/kazanc forge yenile). API anahtarı gerekir.",

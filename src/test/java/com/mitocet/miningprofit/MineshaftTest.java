@@ -74,6 +74,7 @@ class MineshaftTest {
 		KeyShare share = new KeyShare();
 		new MineshaftServer(Map.of(
 			"/mineshaft", (t) -> { got.set(t); return "ok 1"; },
+			"/forge", (t) -> "ok " + ShoppingList.parse(t).rows.size(),
 			"/key/pair", (t) -> share.ask(t, 1000) > 0 ? "ok" : "mesgul",
 			"/key/paired", (t) -> share.result(t, 1000))).start();
 		Thread.sleep(200);
@@ -83,6 +84,8 @@ class MineshaftTest {
 		assertTrue(ok.contains("Access-Control-Allow-Origin: https://mitocet.github.io"), ok);
 		assertEquals(body, got.get());
 		assertTrue(send("https://evil.example", "x").startsWith("HTTP/1.1 403"));
+		// The forge plan, the site's own text.
+		assertTrue(post("/forge", "https://mitocet.github.io", ShoppingListTest.PLAN).endsWith("ok 7"));
 		assertTrue(sendRaw("OPTIONS /mineshaft HTTP/1.1\r\nOrigin: https://mitocet.github.io\r\n\r\n").contains("Access-Control-Allow-Private-Network: true"));
 
 		// The API key paths: only the site itself, not even local pages.
