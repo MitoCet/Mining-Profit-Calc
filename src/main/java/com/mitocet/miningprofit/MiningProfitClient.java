@@ -221,6 +221,18 @@ public final class MiningProfitClient implements ClientModInitializer {
 					return e.getMessage();
 				}
 			},
+			// The forge plan, the same text "Mod için kopyala" puts on the clipboard.
+			"/forge", (text) -> {
+				try {
+					ShoppingList l = ShoppingList.parse(text);
+					Minecraft.getInstance().execute(() -> planFromSite(l, text));
+					return "ok " + l.rows.size();
+				} catch (IllegalArgumentException e) {
+					return e.getMessage();
+				} catch (RuntimeException e) {
+					return "Plan okunamadı.";
+				}
+			},
 			// The Vanguard corpse tab asks for the RNG Meter; answered on the game's thread, which writes it.
 			"/meter", (text) -> {
 				try {
@@ -1245,11 +1257,30 @@ public final class MiningProfitClient implements ClientModInitializer {
 
 	// ---------- forge plan shopping list (/kazanc forge) ----------
 	private int listToggle(CommandContext<FabricClientCommandSource> c) {
-		if (shoppingList == null) return say(c, "Yüklü liste yok. Sitede Forge planı sekmesi → 'Mod için kopyala', sonra /kazanc forge yukle.");
+		if (shoppingList == null) return say(c, "Yüklü liste yok. Sitede Forge planı sekmesi → 'Moda gönder' (olmazsa 'Mod için kopyala', sonra /kazanc forge yukle).");
 		config.listVisible = !config.listVisible;
 		save();
 		if (config.listVisible && !shoppingList.baseLoaded && hasKey()) loadListBase(c.getSource(), !fromMenu);
 		return done(c, config.listVisible ? "Forge listesi gösteriliyor." : "Forge listesi gizlendi (/kazanc forge ile açılır).");
+	}
+
+	/** A new plan replaces the loaded one and is shown. */
+	private void setPlan(ShoppingList l, String text) {
+		shoppingList = l;
+		config.listText = text.trim();
+		config.listPlaced = l.placed;
+		config.listVisible = true;
+		save();
+	}
+
+	/** The site's "Moda gönder" on the forge plan (Mito, 2026-12-26): like /kazanc forge yukle, one short line in chat. */
+	private void planFromSite(ShoppingList l, String text) {
+		setPlan(l, text);
+		// Not in SkyBlock yet: the sack and storage counts are asked for on joining.
+		listBaseAsked = inSkyBlock && Minecraft.getInstance().player != null && hasKey();
+		if (listBaseAsked) loadListBase(joinSource(), false);
+		chat(Component.literal("§6[Kazanç] §rForge planı siteden geldi: " + l.rows.size() + " satır."
+			+ (hasKey() ? "" : " §eAPI anahtarı yok (/kazanc api), sadece envanter sayılır.")));
 	}
 
 	private int listCommand(CommandContext<FabricClientCommandSource> c, String op) {
@@ -1267,11 +1298,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 				} catch (IllegalArgumentException e) {
 					return say(c, "§c" + e.getMessage());
 				}
-				shoppingList = l;
-				config.listText = text.trim();
-				config.listPlaced = l.placed;
-				config.listVisible = true;
-				save();
+				setPlan(l, text);
 				say(c, "Forge planı yüklendi: " + l.rows.size() + " satır. Liste solda; envanteri (E) ya da bir menüyü açınca menünün soluna yapışır, satırlara oradan tıkla.");
 				if (hasKey()) loadListBase(c.getSource(), true);
 				else say(c, "§eAPI anahtarı yok (/kazanc api): sack ve storage sayılamaz, sadece envanter sayılır.");
