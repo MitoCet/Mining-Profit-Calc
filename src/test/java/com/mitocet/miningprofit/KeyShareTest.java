@@ -90,4 +90,22 @@ class KeyShareTest {
 		assertNull(s.answer(late, true, 21 + KeyShare.WAIT_MS)); // the old question's button
 		assertEquals(OTHER, s.answer(next, true, 21 + KeyShare.WAIT_MS));
 	}
+
+	@Test
+	void siteKeyIsTriedOnceAndRefusedOneIsNotTaken() {
+		KeyShare share = new KeyShare();
+		Side site = site("ok", NEWER, NOW - 5), mod = mod(KEY, NOW - 9, null, 0);
+		assertEquals(Sync.TAKE, share.decide(site, mod, NOW));
+		assertTrue(share.startTry(site.hash()));
+		assertFalse(share.startTry(site.hash()));
+		assertEquals(Sync.SAME, share.decide(site, mod, NOW)); // being tried: not asked for again
+		share.endTry(site.hash(), true, NOW);
+		assertEquals(Sync.MOD_REFUSED, share.decide(site, mod, NOW + 10)); // the page learns it, the mod keeps its own
+		assertEquals(Sync.GIVE, share.decide(site("bad", NEWER, NOW - 5), mod, NOW + 20)); // and then gets the mod's
+		// Hypixel couldn't be asked: offered again.
+		KeyShare again = new KeyShare();
+		assertTrue(again.startTry(site.hash()));
+		again.endTry(site.hash(), false, NOW);
+		assertEquals(Sync.TAKE, again.decide(site, mod, NOW));
+	}
 }

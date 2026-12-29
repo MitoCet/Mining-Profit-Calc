@@ -62,6 +62,21 @@ public final class MiningProfitClient implements ClientModInitializer {
 	private final KeyShare keyShare = new KeyShare();
 	/** The key Hypixel last refused (expired or wrong), null = none in this game. */
 	private volatile String badKey;
+	/** The key Hypixel last accepted, and when. */
+	private volatile String okKey;
+	private volatile long okAt;
+	private boolean keyChecking;
+	/** Entered SkyBlock: say if the key doesn't work, once Hypixel has answered. */
+	private boolean tellKey;
+	private long keyToldAt;
+	/** The "key refused" message is waiting for the site ({@link #SITE_KEY_WAIT_MS}). */
+	private boolean keyRefusedWaiting;
+	/** A key from the site that Hypixel couldn't be asked about yet. */
+	private String siteKeyUnsure;
+	/** What to say about the site's key on entering SkyBlock (it came in the main menu). */
+	private String keyNote;
+	private static final int SITE_KEY_TRIES = 3;
+	private static final long SITE_KEY_RETRY_MS = 5_000;
 	/** When a paired site page last looked in (KeyShare); 0 = not in this game. */
 	private volatile long siteSeenAt;
 	/** How long a paired site gets to bring a working key before the player is told. */
@@ -386,7 +401,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 				client.gui.setScreen(open.get());
 			}
 			// Everything the mod says on joining waits until the player is in SkyBlock (Mito), not a lobby.
-			if (ticks % 20 == 0) skyBlockTick(client);
+			if (ticks % 20 == 0) {
+				skyBlockTick(client);
+				keyTick();
+			}
 			if (ticks % 20 == 10) fiestaTick(client);
 			if (inSkyBlock && client.player != null) {
 				if (!joined) joined = onFirstJoin();
@@ -394,6 +412,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 				if (!listBaseAsked && shoppingList != null && config.listVisible && hasKey()) {
 					listBaseAsked = true;
 					loadListBase(null, false);
+				}
+				if (keyNote != null) {
+					chat(Component.literal("§6[Kazanç] §r" + keyNote));
+					keyNote = null;
 				}
 				if (revalueNote != null) {
 					chat(Component.literal(revalueNote));
@@ -582,9 +604,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 							: "Boşta süre durmayacak.");
 					})))
 				.then(ClientCommands.literal("api")
-					.executes((c) -> say(c, hasKey()
-						? "API anahtarı kayıtlı (" + mask(config.apiKey) + "). Değiştirmek için /kazanc api <anahtar>, silmek için /kazanc api sil."
-						: "API anahtarı yok. /kazanc api <anahtar> ile gir (developer.hypixel.net). Sadece bu bilgisayarda saklanır."))
+					.executes(this::sayKey)
 					.then(ClientCommands.argument("anahtar", com.mojang.brigadier.arguments.StringArgumentType.word()).executes((c) -> {
 						String key = com.mojang.brigadier.arguments.StringArgumentType.getString(c, "anahtar").trim();
 						if (key.equalsIgnoreCase("sil")) {
@@ -1520,7 +1540,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		siteSeenAt = now;
 		String key = config.apiKey;
 		long setAt = config.apiKeySetAt;
-		switch (KeyShare.sync(site, KeyShare.side(key, setAt, badKey, config.apiKeyRemovedAt, now))) {
+		switch (keyShare.decide(site, KeyShare.side(key, setAt, badKey, config.apiKeyRemovedAt, now), now)) {
 			case TAKE:
 				return "ok gonder";
 			case GIVE:
@@ -1536,24 +1556,69 @@ public final class MiningProfitClient implements ClientModInitializer {
 		}
 	}
 
-	/** The page's key, after "ok gonder" (listener thread). Saved as /kazanc api does. */
+	/** The page's key, after "ok gonder" (listener thread): tried at Hypixel first, so it can't push out a working one. */
 	private String siteSendsKey(KeyShare.Message m, long now) {
 		if (!paired(m.code())) return "eslesme yok";
 		KeyShare.Key k = KeyShare.key(m.rest(), now);
 		Minecraft.getInstance().execute(() -> {
-			// Typed in the game meanwhile: the newer one stays.
 			KeyShare.Side site = new KeyShare.Side(KeyShare.hash(k.key()), k.setAt(), false, false);
-			if (KeyShare.sync(site, keySide(now)) != KeyShare.Sync.TAKE) return;
-			config.apiKey = k.key();
-			config.apiKeySetAt = k.setAt();
-			config.apiKeyRemovedAt = 0;
-			save();
-			FabricClientCommandSource src = joinSource();
-			if (src == null) return; // main menu: tested on entering SkyBlock
-			say(src, "API anahtarı siteden kendiliğinden geldi, deneniyor...");
-			tryKey(src);
+			if (keyShare.decide(site, keySide(now), now) != KeyShare.Sync.TAKE || !keyShare.startTry(site.hash())) return;
+			String uuid = playerId();
+			Thread t = new Thread(() -> {
+				KeyCheck.Result r = KeyCheck.askUntilSure(() -> KeyCheck.ask(http, KeyCheck.URL, uuid, k.key()), SITE_KEY_TRIES, SITE_KEY_RETRY_MS);
+				Minecraft.getInstance().execute(() -> siteKeyTried(k, site, r));
+			}, "miningprofit-site-key");
+			t.setDaemon(true);
+			t.start();
 		});
 		return "ok";
+	}
+
+	/** Game thread: Hypixel's answer about the site's key. */
+	private void siteKeyTried(KeyShare.Key k, KeyShare.Side site, KeyCheck.Result r) {
+		long now = System.currentTimeMillis();
+		keyShare.endTry(site.hash(), r == KeyCheck.Result.INVALID, now);
+		if (KeyShare.sync(site, keySide(now)) != KeyShare.Sync.TAKE) return; // typed in the game meanwhile: the newer one stays
+		KeyCheck.State mine = keyState();
+		if (r == KeyCheck.Result.INVALID) {
+			if (keyRefusedWaiting) return; // its message comes and says that the site has no working key either
+			tell("§cSitedeki API anahtarı çalışmıyor, Hypixel kabul etmedi. §r" + (mine == KeyCheck.State.WORKS ? "Moddaki çalışan anahtar duruyor." : "Yenisini siteye ya da oyuna yaz."));
+			return;
+		}
+		// Hypixel can't be asked now: a working key stays, the page offers its own again in a few seconds.
+		if (r == KeyCheck.Result.UNKNOWN && mine == KeyCheck.State.WORKS) return;
+		config.apiKey = k.key();
+		config.apiKeySetAt = k.setAt();
+		config.apiKeyRemovedAt = 0;
+		save();
+		keyCheckedAt = now;
+		noteKey(k.key(), r);
+		if (r == KeyCheck.Result.OK) {
+			tell("§aAPI anahtarı siteden geldi ve çalışıyor.");
+			keyWorks();
+		} else {
+			siteKeyUnsure = k.key();
+			tell("§eAPI anahtarı siteden geldi ama Hypixel'e sorulamadı, çalışıp çalışmadığı belli değil. §rMod denemeye devam ediyor.");
+		}
+	}
+
+	/** Chat, or on entering SkyBlock when still in the main menu. */
+	private void tell(String text) {
+		if (Minecraft.getInstance().player != null) chat(Component.literal("§6[Kazanç] §r" + text));
+		else keyNote = text;
+	}
+
+	/** A new key works: what the old one couldn't load is loaded now. */
+	private void keyWorks() {
+		FabricClientCommandSource src = joinSource();
+		if (src == null || Minecraft.getInstance().player == null) return; // done on entering SkyBlock
+		if (!config.sackCheck.hasBase()) {
+			takeBase(src, null);
+		} else if (config.sackCheck.previousPending && joined) {
+			prevTries = 0;
+			prevCheckAt = System.currentTimeMillis();
+		}
+		if (shoppingList != null && !shoppingList.baseLoaded) listBaseAsked = false;
 	}
 
 	/**
@@ -1567,8 +1632,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 			return;
 		}
 		long since = System.currentTimeMillis();
+		keyRefusedWaiting = true;
 		java.util.concurrent.CompletableFuture.delayedExecutor(SITE_KEY_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() ->
 			Minecraft.getInstance().execute(() -> {
+				keyRefusedWaiting = false;
 				if (!hasKey() || !config.apiKey.trim().equals(badKey)) return; // a new key came
 				chat(clickable(siteSeenAt >= since
 					? "§cHypixel API anahtarı çalışmıyor, sitede de çalışan anahtar yok. §rYenisini siteye ya da oyuna yaz, öbürüne kendiliğinden geçer: " + renew
@@ -1579,7 +1646,36 @@ public final class MiningProfitClient implements ClientModInitializer {
 	/** Remembers what Hypixel said about a key, for the site ({@link KeyShare#sync}). */
 	private void noteKey(String key, KeyCheck.Result r) {
 		if (r == KeyCheck.Result.INVALID) badKey = key;
-		else if (r == KeyCheck.Result.OK && key.equals(badKey)) badKey = null;
+		else if (r == KeyCheck.Result.OK) {
+			okAt = System.currentTimeMillis();
+			okKey = key;
+			if (key.equals(badKey)) badKey = null;
+		}
+	}
+
+	private KeyCheck.State keyState() {
+		return KeyCheck.state(config.apiKey, config.apiKeySetAt, okKey, okAt, badKey, System.currentTimeMillis());
+	}
+
+	/** The key's line in the menu: whether it works, not only that there is one (Mito, 2026-12-29). */
+	public String keyLine() {
+		return switch (keyState()) {
+			case NONE -> "§7yok";
+			case WORKS -> "§açalışıyor";
+			case REFUSED -> "§cçalışmıyor";
+			case OLD -> keyChecking ? "§edeneniyor..." : "§eeskimiş";
+			case UNTESTED -> keyChecking ? "§edeneniyor..." : "§edenenemedi";
+		};
+	}
+
+	/** The menu opened: a test older than 5 minutes is done again. */
+	public void refreshKey() {
+		if (hasKey() && System.currentTimeMillis() - keyCheckedAt >= KeyCheck.RECHECK_MS) checkKey(null);
+	}
+
+	/** The account's id, known in the main menu too. */
+	private static String playerId() {
+		return Minecraft.getInstance().getUser().getProfileId().toString().replace("-", "");
 	}
 
 	private static String mask(String key) {
@@ -2456,53 +2552,82 @@ public final class MiningProfitClient implements ClientModInitializer {
 		var sidebar = client.level.getScoreboard().getDisplayObjective(net.minecraft.world.scores.DisplaySlot.SIDEBAR);
 		if (sidebar == null) return; // not shown yet after a server change: keep what we knew
 		boolean now = KeyCheck.isSkyBlockTitle(sidebar.getDisplayName().getString());
-		if (now && !inSkyBlock && hasKey() && System.currentTimeMillis() - keyCheckedAt >= KeyCheck.RECHECK_MS) checkKey();
+		long ms = System.currentTimeMillis();
+		if (now && !inSkyBlock && hasKey() && ms - keyToldAt >= KeyCheck.RECHECK_MS) {
+			keyToldAt = ms;
+			tellKey = true;
+			refreshKey();
+		}
 		inSkyBlock = now;
 	}
 
 	/**
-	 * On entering SkyBlock: say if the saved Hypixel API key no
-	 * longer works (every time), or runs out soon (once a game).
+	 * Once a second, in the main menu too: a key Hypixel hasn't answered about is tested (first at game
+	 * start, so an expired one isn't shown as fine), and in SkyBlock the answer is told: no longer
+	 * works (every time), or runs out soon (once a game).
 	 */
-	private void checkKey() {
-		Minecraft mc = Minecraft.getInstance();
-		LocalPlayer player = mc.player;
-		if (player == null) return;
-		keyCheckedAt = System.currentTimeMillis();
-		String uuid = player.getUUID().toString().replace("-", "");
+	private void keyTick() {
+		if (!hasKey() || keyChecking) return;
 		String key = config.apiKey.trim();
-		long savedAt = config.apiKeySetAt;
-		Thread t = new Thread(() -> {
-			KeyCheck.Result r;
-			try {
-				HttpRequest req = HttpRequest.newBuilder(URI.create(KeyCheck.URL + uuid))
-					.header("API-Key", key).timeout(Duration.ofSeconds(30)).GET().build();
-				HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
-				r = KeyCheck.result(res.statusCode(), res.body());
-				noteKey(key, r);
-				if (r == KeyCheck.Result.UNKNOWN) LOG.warn("API key check: HTTP {}", res.statusCode());
-			} catch (Exception e) {
-				LOG.warn("API key check failed: {}", e.toString());
-				r = KeyCheck.Result.UNKNOWN;
+		boolean ok = key.equals(okKey);
+		if (!ok && !key.equals(badKey)) {
+			if (System.currentTimeMillis() - keyCheckedAt >= KeyCheck.RETRY_MS) checkKey(null);
+			return;
+		}
+		if (siteKeyUnsure != null) {
+			boolean same = key.equals(siteKeyUnsure);
+			siteKeyUnsure = null;
+			if (same && ok) {
+				tell("§aSiteden gelen API anahtarı denendi, çalışıyor.");
+				keyWorks();
+			} else if (same) {
+				tellKey = true;
 			}
-			KeyCheck.Result result = r;
-			// The answer comes a moment later; joinSource() is there by then.
-			mc.execute(() -> {
-				if (!key.equals(config.apiKey == null ? null : config.apiKey.trim())) return; // changed meanwhile
-				if (result == KeyCheck.Result.INVALID) {
-					keyRefused();
-				} else if (result == KeyCheck.Result.OK) {
-					long h = KeyCheck.hoursLeftToWarn(savedAt, System.currentTimeMillis());
-					if (h > 0 && !keySoonShown) {
-						keySoonShown = true;
-						chat(clickable("§eAPI anahtarı çalışıyor ama ~" + h + " saat içinde bitebilir (Development Key 3 gün sürer). "
-						+ "§rYenileyince /kazanc api <yeni anahtar> §b[tıkla]", "/kazanc api "));
-					}
-				}
+		}
+		if (!tellKey || !inSkyBlock || Minecraft.getInstance().player == null) return;
+		tellKey = false;
+		if (!ok) {
+			keyRefused();
+			return;
+		}
+		long h = KeyCheck.hoursLeftToWarn(config.apiKeySetAt, System.currentTimeMillis());
+		if (h > 0 && !keySoonShown) {
+			keySoonShown = true;
+			chat(clickable("§eAPI anahtarı çalışıyor ama ~" + h + " saat içinde bitebilir (Development Key 3 gün sürer). "
+				+ "§rYenileyince /kazanc api <yeni anahtar> §b[tıkla]", "/kazanc api "));
+		}
+	}
+
+	/** Asks Hypixel whether the saved key works; {@code then} (optional) gets the answer on the game thread. */
+	private void checkKey(java.util.function.Consumer<KeyCheck.Result> then) {
+		keyCheckedAt = System.currentTimeMillis();
+		keyChecking = true;
+		String uuid = playerId();
+		String key = config.apiKey.trim();
+		Thread t = new Thread(() -> {
+			KeyCheck.Result r = KeyCheck.ask(http, KeyCheck.URL, uuid, key);
+			if (r == KeyCheck.Result.UNKNOWN) LOG.warn("API key check: no clear answer from Hypixel");
+			Minecraft.getInstance().execute(() -> {
+				noteKey(key, r);
+				keyChecking = false;
+				if (then != null) then.accept(r);
 			});
 		}, "miningprofit-key-check");
 		t.setDaemon(true);
 		t.start();
+	}
+
+	/** /kazanc api: whether there is a key and whether it works now. */
+	private int sayKey(CommandContext<FabricClientCommandSource> c) {
+		if (!hasKey()) return say(c, "API anahtarı yok. /kazanc api <anahtar> ile gir (developer.hypixel.net). Sadece bu bilgisayarda saklanır.");
+		String name = "API anahtarı (" + mask(config.apiKey.trim()) + ") ";
+		FabricClientCommandSource src = c.getSource();
+		checkKey((r) -> say(src, name + switch (r) {
+			case OK -> "§açalışıyor.§r";
+			case INVALID -> "§cçalışmıyor (süresi bitmiş ya da geçersiz).§r";
+			case UNKNOWN -> "§ekayıtlı ama Hypixel'e sorulamadı, çalışıp çalışmadığı belli değil.§r";
+		} + " Değiştirmek için /kazanc api <anahtar>, silmek için /kazanc api sil."));
+		return Command.SINGLE_SUCCESS;
 	}
 
 	/** First time in SkyBlock in a game: if a newer jar is on the Releases page, ask (don't download) with [Evet]/[Hayır]. */
