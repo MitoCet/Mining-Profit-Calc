@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  *
  * Then an open page says every few seconds how its key stands (a hash and a time, not the key), and
  * {@link #sync} decides who hands over: a working key beats a missing or refused one, else the newer
- * one wins. The key is never logged or put in an address.
+ * one wins. The mod tries the site's key at Hypixel before taking it. The key is never logged or put in an address.
  */
 public final class KeyShare {
 	public static final String HEADER = "MPC-KEY 1";
@@ -58,6 +58,35 @@ public final class KeyShare {
 	private int id;
 	private State state;
 	private long until;
+
+	/** The site's key that is being tried at Hypixel, and the last one refused there (hashes), before the mod takes it. */
+	private String trying;
+	private String refused;
+	private long refusedAt;
+	/** A refused key of the site isn't tried again for this long. */
+	private static final long REFUSED_MS = 5 * 60_000L;
+
+	/** {@link #sync}, also minding a site key being tried or refused just now. */
+	public synchronized Sync decide(Side site, Side mod, long now) {
+		if (site.hash != null && !site.refused && site.hash.equals(refused) && now - refusedAt < REFUSED_MS) return Sync.MOD_REFUSED;
+		Sync s = sync(site, mod);
+		return s == Sync.TAKE && site.hash.equals(trying) ? Sync.SAME : s;
+	}
+
+	/** The site's key arrived and is about to be tried; false while it already is. */
+	public synchronized boolean startTry(String hash) {
+		if (hash.equals(trying)) return false;
+		trying = hash;
+		return true;
+	}
+
+	public synchronized void endTry(String hash, boolean bad, long now) {
+		if (hash.equals(trying)) trying = null;
+		if (bad) {
+			refused = hash;
+			refusedAt = now;
+		}
+	}
 
 	/** Header, code, then what the path needs. Throws with a message for the site. */
 	public static Message read(String text) {

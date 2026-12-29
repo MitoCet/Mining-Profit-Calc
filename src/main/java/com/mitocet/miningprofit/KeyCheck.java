@@ -3,8 +3,15 @@ package com.mitocet.miningprofit;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.function.Supplier;
+
 /**
- * Checks on entering SkyBlock whether the saved Hypixel API key still works.
+ * Checks at game start and on entering SkyBlock whether the saved Hypixel API key still works.
  *
  * Hypixel removed its /key endpoint, so a small endpoint that needs a key is asked instead
  * (/v2/status of the player): 200 = works, 403 "Invalid API key" = expired or wrong. A Development
@@ -21,7 +28,57 @@ public final class KeyCheck {
 	/** Entering SkyBlock tests the key again only if the last test is at least this old. */
 	public static final long RECHECK_MS = 5L * 60_000L;
 
+	/** A key Hypixel hasn't answered about yet (offline, throttled) is asked again this often. */
+	public static final long RETRY_MS = 60_000L;
+
 	public enum Result { OK, INVALID, UNKNOWN }
+
+	/** How the saved key stands, for the menu. OLD = past its 3 days and not confirmed since. */
+	public enum State { NONE, WORKS, REFUSED, OLD, UNTESTED }
+
+	/**
+	 * {@code ok} = the key Hypixel last accepted, at {@code okAt}; {@code bad} = the one it last refused.
+	 * An answer from before the 3 days ran out says nothing about the time after.
+	 */
+	public static State state(String key, long setAt, String ok, long okAt, String bad, long now) {
+		if (key == null || key.isBlank()) return State.NONE;
+		String k = key.trim();
+		if (k.equals(bad)) return State.REFUSED;
+		boolean past = setAt > 0 && now - setAt >= DEV_KEY_MS;
+		if (k.equals(ok) && (!past || okAt - setAt >= DEV_KEY_MS)) return State.WORKS;
+		return past ? State.OLD : State.UNTESTED;
+	}
+
+	/** Asks Hypixel about a key (blocks: not on the game thread). The key goes in a header, never in the address. */
+	public static Result ask(HttpClient http, String url, String uuid, String key) {
+		try {
+			HttpRequest req = HttpRequest.newBuilder(URI.create(url + uuid))
+				.header("API-Key", key).timeout(Duration.ofSeconds(30)).GET().build();
+			HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+			return result(res.statusCode(), res.body());
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			return Result.UNKNOWN;
+		} catch (Exception e) {
+			return Result.UNKNOWN; // no connection, or a key that can't be a header
+		}
+	}
+
+	/** Asks up to {@code tries} times, {@code waitMs} apart, until the answer says something. */
+	public static Result askUntilSure(Supplier<Result> ask, int tries, long waitMs) {
+		Result r = Result.UNKNOWN;
+		for (int i = 0; i < tries; i++) {
+			try {
+				if (i > 0) Thread.sleep(waitMs);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				return r;
+			}
+			r = ask.get();
+			if (r != Result.UNKNOWN) return r;
+		}
+		return r;
+	}
 
 	private KeyCheck() {}
 

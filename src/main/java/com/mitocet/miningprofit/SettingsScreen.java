@@ -86,6 +86,7 @@ public final class SettingsScreen extends Screen {
 
 	@Override
 	protected void init() {
+		mod.refreshKey();
 		int gap = 8;
 		colW = Math.min(170, (width - 20 - 2 * gap) / 3);
 		int x0 = (width - 3 * colW - 2 * gap) / 2;
@@ -310,6 +311,6 @@ public final class SettingsScreen extends Screen {
 		g.text(font, "Forge planı", colX[0] + 2, forgeTop() - 11, History.HEAD, true);
 		g.text(font, "Mineshaft", colX[0] + 2, shaftTop() - 11, History.HEAD, true);
 		g.text(font, "Paralı corpse loot'u", colX[0] + 2, corpseTop() - 11, History.HEAD, true);
-		g.text(font, mod.hasApiKey() ? "API anahtarı: §akayıtlı" : "API anahtarı: §7yok", colX[2] + 2, top, History.TEXT, true);
+		g.text(font, "API anahtarı: " + mod.keyLine(), colX[2] + 2, top, History.TEXT, true);
 	}
 }
