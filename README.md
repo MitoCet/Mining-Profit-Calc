@@ -65,6 +65,8 @@ Biten her session (`/kazanc bitir` ya da oyunu kapatınca) kaydedilir; kazancı 
 - **Tungsten / Umber / Vanguard** ve **Anahtarı düş** (listenin altında): `/kazanc corpse` ve `/kazanc anahtar` ile aynı ayarlar (yeşil = loot'u sayılıyor); basınca menüdeki tutarlar, kutu ve Toplam hemen değişir (geriye dönük).
 - **Sil**: onay sorar, session'ı siler ve Toplam'dan çıkarır. **Hepsini sil** = `/kazanc sifirla`.
 
+- **Kutucuklar**: her session'ın solundaki kutucuk işaretlenince sağda ve üstte sadece işaretlilerin toplamı görünür (kazanç, süre, saatlik, neyden ne kadar). Alttaki Etiket, Fiesta, Düzelt ve Sil butonları işaretlilerin hepsine uygulanır (Sil onay sorar, süren session silinmez). **Hepsini seç** sadece o an listede görünenleri işaretler (Yöntem ve Fiesta filtreleriyle birlikte çalışır), Shift + tıkla iki kutucuğun arasındakileri de işaretler, **temizle** hepsini kaldırır. Filtre değişince listeden çıkanların işareti kalkar. Satıra tıklamak o session'ın ayrıntısını açar; "N seçili" yazısına tıklayınca toplam geri gelir.
+
 Geçmiş sitede de görünür ([Geçmiş sekmesi](https://mitocet.github.io/skyblock-forge-flip/#history)): oyun açıkken site onu moddan kendiliğinden alır (sadece bu bilgisayardan, 127.0.0.1). Etiket, Fiesta işareti, Düzelt, Kontrol et, Sil, etiket listesi ve paralı corpse ayarları siteden de değişir. Oyun kapalıyken sitede yapılan değişiklik bekler ve oyun açılınca uygulanır; aynı şey iki tarafta da değiştiyse sonra yapılan kalır.
 
 ### Forge planı (`/kazanc forge`)

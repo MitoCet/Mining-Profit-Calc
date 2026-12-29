@@ -19,7 +19,7 @@ import java.util.List;
  * in the box (Ekle), renamed or deleted here; deleting one leaves its sessions, untagged.
  */
 public final class TagScreen extends Screen {
-	public enum Mode { FILTER, SESSION, LIVE }
+	public enum Mode { FILTER, SESSION, LIVE, MANY }
 
 	private static final int ROW = 20;
 	private static final int PANEL = 0xC0000000;
@@ -30,6 +30,9 @@ public final class TagScreen extends Screen {
 	private final MiningProfitClient mod;
 	/** The saved session to tag (Mode.SESSION). */
 	private final History.Session target;
+	/** The ticked saved sessions to tag together, and whether the running one is ticked too (Mode.MANY). */
+	private final List<History.Session> targets;
+	private final boolean withLive;
 	private final Mode mode;
 	/** Where Seç / Geri go back to; null = close. */
 	private final Screen back;
@@ -55,6 +58,8 @@ public final class TagScreen extends Screen {
 		super(Component.literal(title(target, mode)));
 		this.mod = mod;
 		this.target = target;
+		this.targets = List.of();
+		this.withLive = false;
 		this.mode = mode;
 		this.back = back;
 		History h = mod.history();
@@ -66,11 +71,27 @@ public final class TagScreen extends Screen {
 		this(mod, target, mode, null);
 	}
 
+	/** One tag for all ticked sessions. Starts on the tag they share; nothing is marked if they differ. */
+	public TagScreen(MiningProfitClient mod, List<History.Session> targets, boolean withLive, Screen back) {
+		super(Component.literal("Seçilen " + (targets.size() + (withLive ? 1 : 0)) + " session'ın yöntemi"));
+		this.mod = mod;
+		this.target = null;
+		this.targets = List.copyOf(targets);
+		this.withLive = withLive;
+		this.mode = Mode.MANY;
+		this.back = back;
+		java.util.Set<String> now = new java.util.HashSet<>();
+		if (withLive) now.add(mod.history().liveTag == null ? History.UNTAGGED : mod.history().liveTag);
+		for (History.Session s : targets) now.add(s.tag == null ? History.UNTAGGED : s.tag);
+		marked = now.size() == 1 ? now.iterator().next() : null;
+	}
+
 	private static String title(History.Session target, Mode mode) {
 		return switch (mode) {
 			case FILTER -> "Geçmişte hangi yöntem görünsün?";
 			case LIVE -> "Şu anki session'ın yöntemi";
 			case SESSION -> History.date(target.start) + " session'ının yöntemi";
+			case MANY -> "";
 		};
 	}
 
@@ -154,6 +175,8 @@ public final class TagScreen extends Screen {
 		if (mode == Mode.FILTER) {
 			h.filter = marked.equals(ALL) ? null : marked;
 			mod.menuTagsChanged();
+		} else if (mode == Mode.MANY) {
+			mod.menuSetTagAll(targets, withLive, marked.equals(History.UNTAGGED) ? null : marked);
 		} else {
 			mod.menuSetTag(mode == Mode.LIVE ? null : target, marked.equals(History.UNTAGGED) ? null : marked);
 		}
@@ -172,13 +195,13 @@ public final class TagScreen extends Screen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float a) {
 		List<String> rows = rows();
-		if (!rows.contains(marked)) marked = rows.get(0);
+		if (marked != null && !rows.contains(marked)) marked = rows.get(0);
 		boolean tag = markedIsTag();
 		String typed = History.cleanTag(nameBox.getValue());
 		addButton.active = typed != null && mod.history().findTag(typed) == null;
 		renameButton.active = tag && typed != null;
 		deleteButton.active = tag;
-		pickButton.active = true;
+		pickButton.active = marked != null;
 		super.extractRenderState(g, mouseX, mouseY, a);
 		g.centeredText(font, title, width / 2, 6, History.HEAD);
 		g.centeredText(font, Component.literal("Tıkla: işaretle · çift tıkla ya da Seç: kullan"), width / 2, 17, History.MUTED);

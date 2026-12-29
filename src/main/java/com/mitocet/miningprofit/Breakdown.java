@@ -91,6 +91,11 @@ public final class Breakdown {
 		return c;
 	}
 
+	/** Adds what {@code o} earned to this one (the total of the sessions ticked in the history). */
+	public void plus(Breakdown o) {
+		if (o != null) add(o, 1);
+	}
+
 	/** Takes what {@code o} earned from out of this one (a deleted session leaves Toplam). Never below 0. */
 	public void subtract(Breakdown o) {
 		if (o != null) add(o, -1);
