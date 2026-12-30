@@ -449,6 +449,33 @@ public final class History {
 		return new Sum(c, ms, n);
 	}
 
+	/** Adds up the given sessions (the ones ticked in the menu). */
+	public static Sum sumOf(List<Session> list, Breakdown.Corpses corpses) {
+		double c = 0;
+		long ms = 0;
+		for (Session s : list) {
+			c += Tracker.net(s.coins, s.breakdown, corpses);
+			ms += s.ms;
+		}
+		return new Sum(c, ms, list.size());
+	}
+
+	/** Coins Düzelt would add to these sessions together. */
+	public static double missingOf(List<Session> list) {
+		double c = 0;
+		for (Session s : list) if (s.check != null) c += Math.max(0, s.check.missingCoins());
+		return c;
+	}
+
+	/**
+	 * What a click on "Fiesta (N)" marks all of them as: the next mark if they all have the same
+	 * one, else Evet.
+	 */
+	public static Boolean nextHand(List<Session> list) {
+		for (Session s : list) if (!java.util.Objects.equals(s.fiestaHand, list.get(0).fiestaHand)) return Boolean.TRUE;
+		return list.isEmpty() ? null : nextHand(list.get(0).fiestaHand);
+	}
+
 	/** Newest first, for the menu. */
 	public List<Session> newestFirst() {
 		List<Session> out = new ArrayList<>(sessions);
@@ -580,7 +607,6 @@ public final class History {
 	public static List<Line> lines(Session s, String title, Breakdown.Corpses corpses) {
 		List<Line> out = new ArrayList<>();
 		double coins = Tracker.net(s.coins, s.breakdown, corpses);
-		Breakdown bd = s.breakdown.view(corpses);
 		if (needsTag(s)) out.add(Line.of("⚠ Bu session'a etiket koymadın. Aşağıdan \"Etiket koy!\"a bas.", WARN));
 		out.add(Line.of(title, HEAD));
 		out.add(new Line("Yöntem: " + (s.tag != null && !s.tag.isEmpty() ? "§d" + s.tag : "§7etiket yok (Etiket butonu)"), "", TEXT, TEXT));
@@ -589,13 +615,47 @@ public final class History {
 		out.add(Line.money("Saatlik", Tracker.perHour(coins, s.ms), TEXT));
 		out.add(Line.of("", TEXT));
 		out.add(Line.of("Ne kazandım", HEAD));
+		earned(out, s.breakdown, corpses);
+		out.add(Line.of("", TEXT));
+		out.add(Line.of("Sack kontrolü (API)", HEAD));
+		if (s.check == null) out.add(Line.of("  Kontrol yapılmadı (API anahtarı yoktu ya da Hypixel henüz güncellemedi).", MUTED));
+		else out.addAll(checkLines(s.check));
+		return out;
+	}
+
+	/** The detail pane of the ticked sessions together (newest first): their total and what it was earned from. */
+	public static List<Line> sumLines(List<Session> list, Breakdown.Corpses corpses) {
+		List<Line> out = new ArrayList<>();
+		Sum sum = sumOf(list, corpses);
+		out.add(Line.of("Seçilen " + list.size() + " session · " + Format.time(sum.ms()), HEAD));
+		Breakdown bd = new Breakdown();
+		Map<String, Integer> tagged = new LinkedHashMap<>();
+		int fiesta = 0;
+		for (Session s : list) {
+			bd.plus(s.breakdown);
+			tagged.merge(s.tag == null || s.tag.isEmpty() ? "§7etiketsiz" : "§d" + s.tag, 1, Integer::sum);
+			if (isFiesta(s)) fiesta++;
+		}
+		tagged.forEach((t, n) -> out.add(Line.of("Yöntem: " + t + "§r" + (tagged.size() > 1 ? " (" + n + ")" : ""), TEXT)));
+		out.add(Line.of("Fiesta: " + (fiesta == 0 ? "§7Hayır" : fiesta == list.size() ? "§6Evet" : "§6" + fiesta + " session§7, diğerleri değil"), TEXT));
+		out.add(Line.money("Kazanç", sum.coins(), GOOD));
+		out.add(Line.money("Saatlik", sum.perHour(), TEXT));
+		out.add(Line.of("", TEXT));
+		out.add(Line.of("Ne kazandım (" + list.size() + " session birlikte)", HEAD));
+		earned(out, bd, corpses);
+		return out;
+	}
+
+	/** Categories with their rows, as in the big box; corpses as set. */
+	private static void earned(List<Line> out, Breakdown raw, Breakdown.Corpses corpses) {
+		Breakdown bd = raw.view(corpses);
 		List<String> cats = bd.categories();
 		if (cats.isEmpty()) out.add(Line.of("  Kazanç yok", MUTED));
 		for (String cat : cats) {
 			if (cat.equals(Breakdown.CORPSE)) {
 				// Per corpse type, each with the keys taken off, like the big box.
 				out.add(Line.money(cat, bd.total(cat) - bd.keyCoins, GOOD));
-				for (Breakdown.CorpseGroup g : s.breakdown.corpseGroups(corpses)) {
+				for (Breakdown.CorpseGroup g : raw.corpseGroups(corpses)) {
 					out.add(Line.money("  " + g.title(), g.coins(), GOOD));
 					for (Map.Entry<String, Breakdown.Row> r : g.loot().rows(cat)) out.add(Line.of("    " + Breakdown.rowText(r.getKey(), r.getValue()), MUTED));
 					if (g.loot().keyText() != null) out.add(Line.of("    " + g.loot().keyText(), BAD));
@@ -605,11 +665,6 @@ public final class History {
 			out.add(Line.money(cat, bd.total(cat), GOOD));
 			for (Map.Entry<String, Breakdown.Row> r : bd.rows(cat)) out.add(Line.of("  " + Breakdown.rowText(r.getKey(), r.getValue()), MUTED));
 		}
-		out.add(Line.of("", TEXT));
-		out.add(Line.of("Sack kontrolü (API)", HEAD));
-		if (s.check == null) out.add(Line.of("  Kontrol yapılmadı (API anahtarı yoktu ya da Hypixel henüz güncellemedi).", MUTED));
-		else out.addAll(checkLines(s.check));
-		return out;
 	}
 
 	/** The detail pane's sack check part; the site shows the same lines. */

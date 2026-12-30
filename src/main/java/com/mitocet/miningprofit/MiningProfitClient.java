@@ -1884,7 +1884,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	}
 
 	/** Adds what a saved session's check found missing to that session and to Toplam. */
-	private void fixRecord(FabricClientCommandSource src, History.Session rec, boolean auto) {
+	private double fixRecord(FabricClientCommandSource src, History.Session rec, boolean auto) {
 		long now = System.currentTimeMillis();
 		History.Check c = rec.check;
 		double coins = 0;
@@ -1915,14 +1915,15 @@ public final class MiningProfitClient implements ClientModInitializer {
 		}
 		save();
 		if (config.debugLog) debug.simple("fix", now);
-		if (src == null) return;
+		if (src == null) return coins;
 		if (coins <= 0) {
 			if (!auto) say(src, "Eklenecek eksik yok.");
-			return;
+			return coins;
 		}
 		say(src, (auto ? "Sack mesajı gelmeyen itemler API'den eklendi: §a+" : "Eklendi: §a+") + Format.coins(coins) + "§r ("
 			+ String.join(", ", parts) + "), " + History.date(rec.start) + " session'ına ve Toplam'a."
 			+ (auto ? " Kapatmak için: /kazanc gecmis → Oto düzelt" : ""));
+		return coins;
 	}
 
 	/** The check is about a session that has ended (not the one running now). */
@@ -2046,6 +2047,37 @@ public final class MiningProfitClient implements ClientModInitializer {
 			return;
 		}
 		fixRecord(src, rec, false);
+	}
+
+	/** Düzelt for the ticked sessions: all saved ones with one chat line, the running one ({@code live}) like its own Düzelt. */
+	public void menuFixAll(List<History.Session> recs, boolean live) {
+		double coins = 0;
+		int n = 0;
+		for (History.Session rec : recs) {
+			if (rec.check == null || rec.check.missingCoins() <= 0 || !config.history.sessions.contains(rec)) continue;
+			double added = fixRecord(null, rec, false);
+			coins += added;
+			if (added > 0) n++;
+		}
+		FabricClientCommandSource src = menuSource();
+		if (n > 0 && src != null) say(src, "Eklendi: §a+" + Format.coins(coins) + "§r, " + n + " session'a ve Toplam'a.");
+		if (live && config.liveCheck != null && config.liveCheck.missingCoins() > 0) menuFix(null);
+	}
+
+	/** Marks the ticked sessions as Fiesta or not (null = as detected). */
+	public void menuSetFiestaAll(List<History.Session> recs, boolean live, Boolean hand) {
+		long now = System.currentTimeMillis();
+		if (live) config.history.setLiveFiesta(hand, now);
+		for (History.Session rec : recs) rec.setFiesta(hand, now);
+		save();
+	}
+
+	/** Same tag on the ticked sessions; null tag = none. */
+	public void menuSetTagAll(List<History.Session> recs, boolean live, String tag) {
+		long now = System.currentTimeMillis();
+		if (live) config.history.setLiveTag(tag, now);
+		for (History.Session rec : recs) rec.setTag(tag, now);
+		save();
 	}
 
 	/** Kontrol et works for the session running now, or the last ended one until a new one starts. */
