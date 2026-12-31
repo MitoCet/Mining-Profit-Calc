@@ -349,11 +349,14 @@ public final class MiningProfitClient implements ClientModInitializer {
 			if (!(screen instanceof ChatScreen)) return;
 			hud.chatOpen = true;
 			listHud.chatOpen = true;
-			ScreenMouseEvents.allowMouseClick(screen).register((s, e) -> !hud.click(e.x(), e.y(), e.button()) && !listHud.click(e.x(), e.y(), e.button()));
+			ScreenMouseEvents.allowMouseClick(screen).register((s, e) -> !hud.click(e.x(), e.y(), e.button()) && !listHud.click(e.x(), e.y(), e.button())
+				&& !closeReminder(e.x(), e.y(), e.button()));
 			ScreenMouseEvents.allowMouseRelease(screen).register((s, e) -> !hud.release());
 			ScreenEvents.afterExtract(screen).register((s, g, mx, my, delta) -> {
 				hud.drag(mx, my);
 				listHud.hover(mx, my);
+				reminderMouseX = mx;
+				reminderMouseY = my;
 			});
 			ScreenEvents.remove(screen).register((s) -> {
 				hud.chatOpen = false;
@@ -716,7 +719,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 			double coins = tracker.onChatLine(line, now);
 			String low = Tracker.strip(line).toLowerCase(java.util.Locale.ROOT);
 			boolean related = corpse || tracker.corpseOpen() || tracker.excavationOpen(now) || coins > 0
-				|| low.contains("fossil essence") || low.contains("stash") || low.contains("pristine") || low.contains("rare drop") || low.contains("supercrafted") || low.contains("resourceful");
+				|| low.contains("fossil essence") || low.contains("stash") || low.contains("pristine") || low.contains("rare drop") || low.contains("supercrafted") || low.contains("resourceful")
+				|| low.contains("milestone"); // the text of the corpse milestone message is not known yet
 			if (related && (config.debugLog || tracker.warningCount != warned)) debug.chat(line, coins, now);
 			logWarnings(warned, now);
 		}
@@ -1253,6 +1257,34 @@ public final class MiningProfitClient implements ClientModInitializer {
 	}
 
 	/** "Kazmaya değer · 2 Lapis" big in the middle of the screen for 4 s. */
+	private static final String REMINDER_CLOSE = " §7[x]";
+	private static final String REMINDER_CLOSE_HOVER = " §c[x]";
+	private static final int REMINDER_TOP = 22;
+	private static final int REMINDER_STEP = 14;
+	private static final float REMINDER_SCALE = 1.3f;
+	private double reminderMouseX = -1;
+	private double reminderMouseY = -1;
+
+	/** The reminder line whose [x] is at this place, as renderShaftBanner draws them; -1 = none. */
+	private int reminderCloseAt(double mx, double my) {
+		Minecraft mc = Minecraft.getInstance();
+		double top = my - mc.getWindow().getGuiScaledHeight() / 4f - REMINDER_TOP + 2;
+		int i = (int) Math.floor(top / REMINDER_STEP);
+		if (i < 0 || i >= reminderLines.size()) return -1;
+		double right = mc.getWindow().getGuiScaledWidth() / 2f + mc.font.width(reminderLines.get(i) + REMINDER_CLOSE) * REMINDER_SCALE / 2;
+		return mx <= right + 2 && mx >= right - mc.font.width("[x]") * REMINDER_SCALE - 2 ? i : -1;
+	}
+
+	/** A click on a line's [x] closes that line (Mito, 2026-12-31). */
+	private boolean closeReminder(double mx, double my, int button) {
+		int i = button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT ? reminderCloseAt(mx, my) : -1;
+		if (i < 0) return false;
+		String line = reminderLines.get(i);
+		reminder.close(line);
+		reminderLines = reminderLines.stream().filter((l) -> !l.equals(line)).toList();
+		return true;
+	}
+
 	private void renderShaftBanner(net.minecraft.client.gui.GuiGraphicsExtractor g, net.minecraft.client.DeltaTracker delta) {
 		Minecraft mc = Minecraft.getInstance();
 		int w = mc.getWindow().getGuiScaledWidth();
@@ -1260,9 +1292,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 		// The reminders stay below the banner's place until each is done.
 		for (int i = 0; i < reminderLines.size(); i++) {
 			String line = reminderLines.get(i);
+			// With the chat open the mouse is free: each line can be closed.
+			if (hud.chatOpen) line += reminderCloseAt(reminderMouseX, reminderMouseY) == i ? REMINDER_CLOSE_HOVER : REMINDER_CLOSE;
 			g.pose().pushMatrix();
-			g.pose().translate(w / 2f, h / 4f + 22 + i * 14);
-			g.pose().scale(1.3f, 1.3f);
+			g.pose().translate(w / 2f, h / 4f + REMINDER_TOP + i * REMINDER_STEP);
+			g.pose().scale(REMINDER_SCALE, REMINDER_SCALE);
 			g.text(mc.font, line, -mc.font.width(line) / 2, 0, 0xFFFFFFFF, true);
 			g.pose().popMatrix();
 		}

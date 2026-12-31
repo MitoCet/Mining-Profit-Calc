@@ -136,6 +136,52 @@ class RngMeterTest {
 		assertFalse(meter.onProfile(new com.google.gson.JsonObject(), 3 * HOUR)); // API settings off
 	}
 
+	private static com.google.gson.JsonObject looted(int lapis, int umber, int tungsten, int vanguard) {
+		return com.google.gson.JsonParser.parseString("{'glacite_player_data':{'corpses_looted':{'lapis':" + lapis + ",'umber':" + umber
+			+ ",'tungsten':" + tungsten + ",'vanguard':" + vanguard + "}}}").getAsJsonObject();
+	}
+
+	@Test
+	void corpseMessagesRaiseTheMilestone() {
+		meter.onProfile(looted(400, 25, 25, 4), HOUR);
+		assertEquals(4, s.milestone);
+		menu(100_000, "", HOUR);
+		corpse("LAPIS", 2 * HOUR);
+		assertEquals(4, s.milestone);
+		assertEquals(HOUR, s.milestoneAt);
+		corpse("VANGUARD", 3 * HOUR); // the fifth: milestone V
+		assertEquals(5, s.milestone);
+		assertEquals(3 * HOUR, s.milestoneAt); // newer than what the site has
+		// The profile is still the one from before: nothing goes back, and the corpses are not counted twice.
+		assertFalse(meter.onProfile(looted(400, 25, 25, 4), 3 * HOUR + 1));
+		assertArrayEquals(new int[] {401, 25, 25, 5}, s.looted);
+		meter.onProfile(looted(401, 25, 25, 5), 4 * HOUR);
+		assertArrayEquals(new int[] {401, 25, 25, 5}, s.looted);
+		assertEquals(5, s.milestone);
+	}
+
+	@Test
+	void milestoneXpIsNotTakenForThePityAttribute() {
+		meter.onProfile(looted(499, 50, 50, 20), HOUR);
+		menu(100_000, "", HOUR);
+		for (int i = 0; i < 20; i++) corpse("VANGUARD", 2 * HOUR + i);
+		corpse("LAPIS", 3 * HOUR); // milestone VI: +50,000 meter XP, about 10% of what came
+		assertEquals(6, s.milestone);
+		menu(100_000 + 500_500 + 50_050, "", 4 * HOUR);
+		assertNull(s.pity);
+	}
+
+	@Test
+	void milestoneNeedsTheCountsFromTheProfile() {
+		corpse("VANGUARD", HOUR);
+		assertNull(s.milestone);
+		assertNull(s.looted);
+		meter.onProfile(looted(9, 0, 0, 0), 2 * HOUR); // the meter menu was never opened: the milestone still goes up
+		assertEquals(0, s.milestone);
+		assertTrue(meter.onChatLine("  LAPIS CORPSE LOOT! ", 3 * HOUR));
+		assertEquals(1, s.milestone);
+	}
+
 	@Test
 	void crystalFromCorpseBeforeTheProfileKnows() {
 		meter.onProfile(member("NOT_FOUND", 120), HOUR);
