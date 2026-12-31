@@ -260,4 +260,32 @@ class ReminderTest {
 		r.onChatLine("§aYou cleared all of your active effects!");
 		assertFalse(r.active(Food.FILET));
 	}
+
+	/** [x]: only that line, until the next mineshaft or until the food runs out again. */
+	@Test
+	void closedLines() {
+		String filet = "§6Ye: §fFilet O' Fortune §b(+20 Fortune)", mine = "§6Loadout: §fshaft mine §6giy";
+		r.onEffects(new Effects(Map.of(Food.POTATO, 9_000_000L, Food.COLD, 9_000_000L), true), null, 0);
+		r.onEffects(new Effects(Map.of(Food.POTATO, 9_000_000L, Food.COLD, 9_000_000L), true), null, 3_000);
+		r.onPlace(true, false, true, 3_000);
+		assertEquals(List.of(mine, filet), lines("shaft spawn", 3_000).lines());
+		r.close(filet);
+		assertEquals(List.of(mine), lines("shaft spawn", 3_500).lines());
+		// Eaten later and run out: told again.
+		r.onEaten(Food.FILET, 4_000);
+		r.onEffects(PARTIAL, null, 4_000 + Reminder.FOOD_MS);
+		Reminder.Lines l = lines("shaft mine", 4_000 + Reminder.FOOD_MS);
+		assertEquals(List.of(Food.FILET), l.ended());
+		assertEquals(List.of(filet), l.lines());
+		r.close(filet);
+		long t = 5_000 + Reminder.FOOD_MS;
+		assertEquals(List.of(), lines("shaft mine", t).lines());
+		// Still away after leaving, back in the next mineshaft.
+		r.onPlace(false, true, false, t);
+		r.onPlace(false, true, false, t + 3_000);
+		mine(t + 3_000);
+		assertEquals(List.of(), lines("shaft spawn", t + 6_000).lines());
+		r.onPlace(true, false, true, t + 7_000);
+		assertEquals(List.of(filet), lines("shaft mine", t + 7_000).lines());
+	}
 }

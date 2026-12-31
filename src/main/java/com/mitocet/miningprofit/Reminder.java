@@ -318,7 +318,11 @@ public final class Reminder {
 	}
 
 	private void end(Food f, State s) {
-		if (s.active) ended.add(f);
+		if (s.active) {
+			ended.add(f);
+			closed.remove(line(f));
+			if (f == Food.COLD) closed.remove(PARROT);
+		}
 		s.active = false;
 		s.known = true;
 	}
@@ -428,6 +432,7 @@ public final class Reminder {
 			outSince = -1;
 			leftAt = -1;
 			if (worthIt && !worth) worthAt = now;
+			if (!inShaft) closed.clear();
 			inShaft = true;
 			worth = worthIt;
 		} else if (out && inShaft) {
@@ -436,6 +441,19 @@ public final class Reminder {
 			inShaft = worth = false;
 			leftAt = now;
 		}
+	}
+
+	/** Lines the player closed with their [x] (Mito, 2026-12-31): away until the next mineshaft, or until that food runs out again. */
+	private final java.util.Set<String> closed = new java.util.HashSet<>();
+
+	private static final String PARROT = "§6Pet: §fParrot §6tak §b(pot daha uzun sürer)";
+
+	private static String line(Food f) {
+		return (f == Food.COLD ? "§6İç: §f" : "§6Ye: §f") + f.title + " §b(" + f.gives + ")";
+	}
+
+	public void close(String line) {
+		closed.add(line);
 	}
 
 	/** Line kinds on the screen, in order. */
@@ -449,8 +467,8 @@ public final class Reminder {
 		List<String> out = new ArrayList<>();
 		// The potion comes before the loadout, whose own pet then takes the Parrot's place.
 		if (food && worth && known(Food.COLD) && !active(Food.COLD)) {
-			if (!parrot) out.add("§6Pet: §fParrot §6tak §b(pot daha uzun sürer)");
-			out.add("§6İç: §f" + Food.COLD.title + " §b(" + Food.COLD.gives + ")");
+			if (!parrot) out.add(PARROT);
+			out.add(line(Food.COLD));
 		}
 		if (loadout && worth && !same(worn, mine) && now - worthAt < LOADOUT_MS) out.add("§6Loadout: §f" + mine + " §6giy");
 		if (leftAt >= 0 && !same(worn, mine)) leftAt = -1;
@@ -460,9 +478,10 @@ public final class Reminder {
 			boolean needed = food && (f == Food.FILET ? worth || mining(now) : worth);
 			if (!needed) continue;
 			if (ended.contains(f)) told.add(f);
-			if (f != Food.COLD && known(f) && !active(f)) out.add("§6Ye: §f" + f.title + " §b(" + f.gives + ")");
+			if (f != Food.COLD && known(f) && !active(f)) out.add(line(f));
 		}
 		ended.clear();
+		out.removeAll(closed);
 		return new Lines(out, told);
 	}
 
