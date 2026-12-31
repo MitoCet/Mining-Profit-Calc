@@ -3,6 +3,7 @@ package com.mitocet.miningprofit;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -22,7 +23,8 @@ import java.util.regex.Pattern;
  *
  * The tab's other fields fill themselves too (Mito: everything automatic), see {@link #facts}: crystals already owned,
  * Gifts from the Departed, Resourceful and the milestone from the profile the mod fetches anyway for its sack check
- * (field names as in skyblock-pv and zikeji/node-hypixel), a crystal also from the corpse that gave it, the Blue
+ * (field names as in skyblock-pv and zikeji/node-hypixel), the milestone also from every corpse message after that
+ * (Mito, 2026-12-31: it should go up by itself), a crystal also from the corpse that gave it, the Blue
  * Cheese Goblin Omelette from the drill's lore.
  */
 public final class RngMeter {
@@ -54,7 +56,8 @@ public final class RngMeter {
 	/** Hypixel saves profiles late: for this long a crystal seen in a corpse counts more than the profile. */
 	private static final long PROFILE_LATE_MS = 10 * 60_000;
 	private static final List<String> CRYSTALS = List.of("AQUAMARINE", "CITRINE", "ONYX", "OPAL", "PERIDOT");
-	/** Corpses each milestone needs: Lapis, Umber, Tungsten, Vanguard. */
+	private static final List<String> TYPES = List.of("LAPIS", "UMBER", "TUNGSTEN", "VANGUARD");
+	/** Corpses each milestone needs, in the order of {@link #TYPES} (wiki, Frozen_Corpses). */
 	private static final int[][] MILESTONES = {{10, 0, 0, 0}, {25, 1, 1, 0}, {50, 5, 5, 0}, {100, 10, 10, 1}, {250, 25, 25, 5}, {500, 50, 50, 10}, {1000, 100, 100, 20}};
 
 	/** What is saved. */
@@ -65,6 +68,8 @@ public final class RngMeter {
 		public String drop;
 		/** Frozen Corpse Milestone 0-7, null = that menu was not opened. */
 		public Integer milestone;
+		/** Corpses looted so far, in the order of {@link #TYPES}: from the profile, then one more per corpse message; null = not known yet. */
+		public int[] looted;
 		/** Pity attribute: percent more meter XP, found out from two looks at the menu; null = not yet. */
 		public Integer pity;
 		/** When each last changed or was seen in its menu (ms): the site only takes over what is newer than it has. */
@@ -115,7 +120,9 @@ public final class RngMeter {
 		Matcher head = HEADER.matcher(line);
 		if (head.matches()) {
 			lootUntil = now + LOOT_MS;
-			if (s.xp == null) return false; // nothing to count from
+			boolean counted = s.looted != null;
+			if (counted) s.looted[TYPES.indexOf(head.group(1))]++;
+			if (s.xp == null) return raiseMilestone(now) | counted; // no meter XP to count from
 			int base = CORPSE_XP.get(head.group(1));
 			before = s.xp;
 			gain = Math.round(base * (100 + (s.pity == null ? 0 : s.pity)) / 100.0);
@@ -123,6 +130,7 @@ public final class RngMeter {
 			s.since += base;
 			s.xpAt = now;
 			dropSeen = false;
+			raiseMilestone(now);
 			return true;
 		}
 		if (now > lootUntil) return false;
@@ -259,21 +267,39 @@ public final class RngMeter {
 		}
 		JsonObject looted = obj(obj(member, "glacite_player_data"), "corpses_looted");
 		if (looted != null) {
-			int[] have = {number(looted, "lapis"), number(looted, "umber"), number(looted, "tungsten"), number(looted, "vanguard")};
-			int n = 0;
-			for (int i = 0; i < MILESTONES.length; i++) {
-				boolean all = true;
-				for (int k = 0; k < have.length; k++) all &= have[k] >= MILESTONES[i][k];
-				if (all) n = i + 1;
+			int[] have = new int[TYPES.size()];
+			for (int i = 0; i < have.length; i++) {
+				have[i] = number(looted, TYPES.get(i).toLowerCase(Locale.ROOT));
+				// Hypixel saves profiles late: corpses seen since then are not in it yet.
+				if (s.looted != null) have[i] = Math.max(have[i], s.looted[i]);
 			}
-			// Milestones are never lost; the menu may already have shown a newer one.
-			if (s.milestone == null || n > s.milestone) {
-				s.milestone = n;
-				s.milestoneAt = now;
+			if (!Arrays.equals(have, s.looted)) {
+				s.looted = have;
 				changed = true;
 			}
+			changed |= raiseMilestone(now);
 		}
 		return changed;
+	}
+
+	/**
+	 * The milestone the counted corpses reach. No source gives the text of Hypixel's own milestone message, so it is not
+	 * waited for. Milestones are never lost and the menu may already have shown a newer one, so it only goes up.
+	 */
+	private boolean raiseMilestone(long now) {
+		if (s.looted == null) return false;
+		int n = 0;
+		for (int i = 0; i < MILESTONES.length; i++) {
+			boolean all = true;
+			for (int k = 0; k < s.looted.length; k++) all &= s.looted[k] >= MILESTONES[i][k];
+			if (all) n = i + 1;
+		}
+		if (s.milestone != null && n <= s.milestone) return false;
+		// A milestone gives meter XP of its own: the next look at the menu must not take it for the Pity attribute.
+		if (s.milestone != null) s.seen = null;
+		s.milestone = n;
+		s.milestoneAt = now;
+		return true;
 	}
 
 	private static JsonObject obj(JsonObject o, String name) {

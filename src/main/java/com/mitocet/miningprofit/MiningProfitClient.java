@@ -716,7 +716,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 			double coins = tracker.onChatLine(line, now);
 			String low = Tracker.strip(line).toLowerCase(java.util.Locale.ROOT);
 			boolean related = corpse || tracker.corpseOpen() || tracker.excavationOpen(now) || coins > 0
-				|| low.contains("fossil essence") || low.contains("stash") || low.contains("pristine") || low.contains("rare drop") || low.contains("supercrafted") || low.contains("resourceful");
+				|| low.contains("fossil essence") || low.contains("stash") || low.contains("pristine") || low.contains("rare drop") || low.contains("supercrafted") || low.contains("resourceful")
+				|| low.contains("milestone"); // the text of the corpse milestone message is not known yet
 			if (related && (config.debugLog || tracker.warningCount != warned)) debug.chat(line, coins, now);
 			logWarnings(warned, now);
 		}
