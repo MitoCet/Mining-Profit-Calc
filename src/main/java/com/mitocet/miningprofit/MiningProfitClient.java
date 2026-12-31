@@ -1276,7 +1276,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 
 	/** A click on a line's [x] closes that line (Mito, 2026-12-31). */
 	private boolean closeReminder(double mx, double my, int button) {
-		int i = button == 0 ? reminderCloseAt(mx, my) : -1;
+		int i = button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT ? reminderCloseAt(mx, my) : -1;
 		if (i < 0) return false;
 		String line = reminderLines.get(i);
 		reminder.close(line);
