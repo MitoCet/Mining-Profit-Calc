@@ -82,6 +82,9 @@ public final class Config {
 	public float gemScale = 1f;
 	/** Ways chosen in /kazanc satis: family -> way (SellPlan.choose); the others go the best way. */
 	public java.util.Map<String, String> sellWays = new java.util.HashMap<>();
+	/** The Bazaar tax (%) and 'Toplama kat' boxes of the site, for the sell screen's total (SellPlan.useSite); null = never told. */
+	public Double siteTax;
+	public java.util.Map<String, Boolean> siteTicks = new java.util.HashMap<>();
 	/** Sack guide over an open sack (/kazanc satis rehber) and where the player put it, as for the gem guide. */
 	public boolean sackGuide = true;
 	public Integer sackX;

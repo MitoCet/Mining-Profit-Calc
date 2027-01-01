@@ -66,7 +66,11 @@ Kullanılan her yemek ve pot o session'a bir kez yazılır: Chilled Pristine Pot
 
 ### Sack satış ekranı (`/kazanc satis`)
 
-Geçmiş menüsü gibi bir ekran: solda sack'lerindeki ve envanterindeki malzemeler (en çok kazandıran üstte), sağda seçilenin sitedeki yöntemleri, her birinin ne kazandırdığı ve adımlar (satın al, craftla, forge, Bazaar'a / NPC'ye sat). Yönteme tıklayınca o malzeme hep onunla hesaplanır; seçilmeyenler en kârlı yoldan gider. Seçim modun saydığı kazancı değiştirmez. **Fiyatları yenile** siteden, **Sack'leri yenile** Hypixel API'sinden yeni veri alır. Yollar sitenin Mining kartlarıyla aynı (`mod-values.json`, `sell`). Adıma tıklayınca tek komut çalışır (`/viewrecipe`, `/recipe` ya da `/bz`); mod kendisi bir şey craftlamaz, satmaz.
+Geçmiş menüsü gibi bir ekran: solda sack'lerindeki ve envanterindeki malzemeler (en çok kazandıran üstte), sağda seçilenin sitedeki yöntemleri, her birinin ne kazandırdığı ve adımlar (satın al, craftla, forge, Bazaar'a / NPC'ye sat). Yönteme tıklayınca o malzeme hep onunla hesaplanır; seçilmeyenler en kârlı yoldan gider. Seçim modun saydığı kazancı değiştirmez. **Fiyatları yenile** siteden, **Sack'leri yenile** Hypixel API'sinden yeni veri alır. Yollar sitenin Mining kartlarıyla aynı (`mod-values.json`, `sell`).
+
+Toplam, sitedeki **Seçtiklerimin toplamı** ile aynı şeyleri sayar: elindeki hazır itemler (Refined, Plate, Key, Amalgamation; olduğu gibi satılır), corpse / fosil / Crystal Hollows / Dwarven Mines dropları, diğer adaların blokları ve forge'dakiler. Hazır itemler ve droplar ender chest, storage ve personal vault'tan da sayılır. Site açıkken Bazaar vergisi ve 'Toplama kat' kutuları siteden gelir (`/meter` isteğiyle birlikte). Bu sadece bu ekran içindir: session kazancı bunları saymaz.
+
+Adıma tıklayınca tek komut çalışır (`/viewrecipe`, `/recipe` ya da `/bz`); mod kendisi bir şey craftlamaz, satmaz.
 
 **Sack rehberi**: içinde mining malzemesi olan bir sack açılınca menünün üstünde, Gemstone rehberi gibi, o malzemelerle ne yapılacağı seçilen yönteme göre yazar (aç/kapa: `/kazanc satis rehber`). Sayılar açık sack'ten okunur (biçim SkyHanni'den, LGPL-2.1). Fikir Surveyor'dan (LGPL-3.0). Oyunda denenmedi.
 
