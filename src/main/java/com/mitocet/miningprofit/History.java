@@ -619,6 +619,7 @@ public final class History {
 		out.add(Line.of("", TEXT));
 		out.add(Line.of("Ne kazandım", HEAD));
 		earned(out, s.breakdown, corpses);
+		used(out, s.breakdown, corpses);
 		out.add(Line.of("", TEXT));
 		out.add(Line.of("Sack kontrolü (API)", HEAD));
 		if (s.check == null) out.add(Line.of("  Kontrol yapılmadı (API anahtarı yoktu ya da Hypixel henüz güncellemedi).", MUTED));
@@ -646,7 +647,18 @@ public final class History {
 		out.add(Line.of("", TEXT));
 		out.add(Line.of("Ne kazandım (" + list.size() + " session birlikte)", HEAD));
 		earned(out, bd, corpses);
+		used(out, bd, corpses);
 		return out;
+	}
+
+	/** The food and potions used and their cost; gray while it is not taken off. */
+	private static void used(List<Line> out, Breakdown bd, Breakdown.Corpses corpses) {
+		String text = bd.usedText();
+		if (text == null) return;
+		boolean off = corpses.food();
+		out.add(off ? Line.kv("Yemek ve pot", "-" + Format.count(bd.usedCoins()), BAD)
+			: new Line("Yemek ve pot (düşülmüyor)", "-" + Format.count(bd.usedCoins()), MUTED, MUTED));
+		out.add(Line.of("  " + text, MUTED));
 	}
 
 	/** Categories with their rows, as in the big box; corpses as set. */

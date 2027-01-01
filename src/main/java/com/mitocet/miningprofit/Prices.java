@@ -48,6 +48,8 @@ public final class Prices {
 	private final Map<String, String> routes;
 	/** Gem type (RUBY…) -> net sale of one Fine and one Flawless, for the Gemstones Sack guide. */
 	private final Map<String, GemSale> gems;
+	/** How each mining material is turned into what sells best, for /kazanc satis (SellPlan). */
+	private final SellPlan.Ways ways;
 	public final long timestamp;
 
 	/**
@@ -56,15 +58,16 @@ public final class Prices {
 	 */
 	public record GemSale(double fine, boolean fineNpc, double flawless, boolean flawlessNpc) {}
 
-	private Prices(Map<String, Item> byName, Map<String, Item> byId, Map<String, String> routes, Map<String, GemSale> gems, long timestamp) {
+	private Prices(Map<String, Item> byName, Map<String, Item> byId, Map<String, String> routes, Map<String, GemSale> gems, SellPlan.Ways ways, long timestamp) {
 		this.byName = byName;
 		this.byId = byId;
 		this.routes = routes;
 		this.gems = gems;
+		this.ways = ways;
 		this.timestamp = timestamp;
 	}
 
-	public static final Prices EMPTY = new Prices(Map.of(), Map.of(), Map.of(), Map.of(), 0);
+	public static final Prices EMPTY = new Prices(Map.of(), Map.of(), Map.of(), Map.of(), SellPlan.Ways.NONE, 0);
 
 	public static Prices parse(String json) {
 		JsonObject root = JsonParser.parseString(json).getAsJsonObject();
@@ -100,7 +103,8 @@ public final class Prices {
 					flawless != null ? flawless.get("v").getAsDouble() : Double.NaN, flawless != null && flawless.has("npc") && flawless.get("npc").getAsBoolean()));
 			}
 		}
-		return new Prices(byName, byId, routes, gems, root.has("ts") ? root.get("ts").getAsLong() : 0);
+		SellPlan.Ways ways = root.has("sell") && root.get("sell").isJsonObject() ? SellPlan.parse(root.getAsJsonObject("sell")) : SellPlan.Ways.NONE;
+		return new Prices(byName, byId, routes, gems, ways, root.has("ts") ? root.get("ts").getAsLong() : 0);
 	}
 
 	public boolean loaded() {
@@ -138,6 +142,20 @@ public final class Prices {
 	/** Fine/Flawless sale of a gem type (RUBY…), or null when the values have none (older site data). */
 	public GemSale gem(String type) {
 		return gems.get(type);
+	}
+
+	public java.util.Collection<Item> all() {
+		return byId.values();
+	}
+
+	/** Gem types with a sale price (RUBY…). */
+	public java.util.Set<String> gemTypes() {
+		return gems.keySet();
+	}
+
+	/** The sell plan's ways; empty with older site data. */
+	public SellPlan.Ways ways() {
+		return ways;
 	}
 
 	/** Every item of a mining family (fam), e.g. ORE_COAL: Coal, Block of Coal, Enchanted… */

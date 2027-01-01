@@ -110,6 +110,7 @@ public final class Hud {
 				}
 			}
 		}
+		if (cfg.big && raw.usedCost(cfg.corpses()) > 0) lines.add(new Line("Yemek ve pot · -" + Format.coins(raw.usedCoins()), BAD, null));
 		lines.add(new Line("Kazanç: " + Format.coins(coins), Format.loss(coins) ? BAD : GOOD, null));
 		lines.add(new Line("Saatlik: " + Format.coins(Tracker.perHour(coins, ms)) + "/sa", Format.loss(coins) ? BAD : TEXT, null));
 		if (!mod.prices().loaded()) lines.add(new Line("Fiyatlar yükleniyor…", MUTED, null));

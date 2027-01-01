@@ -124,6 +124,15 @@ public final class Mineshaft {
 		return new Count(lapis, all);
 	}
 
+	/** A Vanguard corpse line of the widget that is not looted yet. */
+	private static final Pattern VANGUARD = Pattern.compile("\\s*Vanguard: NOT LOOTED\\s*");
+
+	/** A Vanguard corpse still waits in this mineshaft (tab list). */
+	public static boolean vanguardWaits(List<String> tabLines) {
+		for (String raw : tabLines) if (VANGUARD.matcher(COLOR.matcher(raw).replaceAll("")).matches()) return true;
+		return false;
+	}
+
 	/**
 	 * Reads what the site sent: HEADER, then one "CODE=n" per line (n = 0 always, -1 never).
 	 * Throws IllegalArgumentException with a Turkish message when it is not that text.

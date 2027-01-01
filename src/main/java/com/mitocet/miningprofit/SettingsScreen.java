@@ -34,6 +34,10 @@ public final class SettingsScreen extends Screen {
 	/** One per Breakdown.PAID. */
 	private final Button[] paidCorpses = new Button[Breakdown.PAID.size()];
 	private Button keyCost;
+	private Button foodCost;
+	private Button meter;
+	private Button sell;
+	private Button sellRefresh;
 	private Button sackMsg;
 	private Button autoFix;
 	private Button idle;
@@ -93,6 +97,7 @@ public final class SettingsScreen extends Screen {
 		colX = new int[] { x0, x0 + colW + gap, x0 + 2 * (colW + gap) };
 		top = 46;
 		int half = (colW - 4) / 2;
+		int wide = colW * 3 / 5;
 
 		// Session.
 		start = add(colX[0], top, half, Component.literal("Başlat"),
@@ -122,9 +127,13 @@ public final class SettingsScreen extends Screen {
 		tab = add(1, 1, Component.empty(), "Kutuda Session ile Toplam arasında geçer (/kazanc sekme).", (b) -> run("sekme"));
 		stopped = add(1, 2, Component.empty(), "Session durmuşken kutu görünsün mü (/kazanc goster, /kazanc gizle).",
 			(b) -> run(mod.config.showStopped ? "gizle" : "goster"));
-		keyCost = add(1, 3, Component.empty(),
+		keyCost = add(colX[1], top + 3 * ROW, half, Component.empty(),
 			"Paralı corpse'larda kullanılan anahtarların fiyatı kazançtan düşülsün mü (/kazanc anahtar). Sadece aşağıda açık olan türlerin anahtarı. Geriye dönük.",
 			(b) -> run("anahtar"));
+		// Mito, 2027-01-01.
+		foodCost = add(colX[1] + half + 4, top + 3 * ROW, colW - half - 4, Component.empty(),
+			"Yediğin Chilled Pristine Potato, Filet O' Fortune ve içtiğin Cold Resistance potunun maliyeti kazançtan ve saatlikten düşülsün mü (/kazanc yemek). Kapalıyken de kaydedilir, istediğin zaman açınca eski sessionlarda da düşer.",
+			(b) -> run("yemek"));
 		autoFix = add(1, 4, Component.empty(),
 			"Açıkken sack kontrolünde bulunan eksikler kendiliğinden eklenir (geçmiş menüsündeki ile aynı).",
 			(b) -> mod.menuToggleAutoFix());
@@ -150,11 +159,16 @@ public final class SettingsScreen extends Screen {
 		listDelete = add(colX[1] + half + 4, forgeY, colW - half - 4, Component.literal("Planı sil"),
 			"Yüklü forge planını ve soldaki listeyi siler (/kazanc forge sil).", (b) -> run("forge sil"));
 		// Gemstones Sack guide, under the forge buttons.
-		gem = add(colX[0], forgeY + ROW, colW, Component.empty(),
+		gem = add(colX[0], forgeY + ROW, wide, Component.empty(),
 			"Gemstones Sack'i açınca her gemin neye craftlanıp nereye satılacağını gösteren kutu (/kazanc gemrehber). Satıra tıkla: /recipe <gem>.",
 			(b) -> run("gemrehber"));
-		add(colX[1], forgeY + ROW, colW, Component.literal("Gem rehberi yerini sıfırla"),
+		add(colX[0] + wide + 4, forgeY + ROW, colW - wide - 4, Component.literal("Yerini sıfırla"),
 			"Kutuyu varsayılan yerine (sack menüsünün üstü) ve boyutuna döndürür (/kazanc gemrehber yer).", (b) -> run("gemrehber yer"));
+		sell = add(colX[1], forgeY + ROW, wide, Component.empty(),
+			"Sack'lerindekileri en çok coine satmak için ne craftlanacak, ne forge'a konacak, nereye satılacak: adım adım, solda liste (/kazanc satis). Satıra tıkla: tarif ya da Bazaar açılır. API anahtarı gerekir.",
+			(b) -> run("satis"));
+		sellRefresh = add(colX[1] + wide + 4, forgeY + ROW, colW - wide - 4, Component.literal("Yenile"),
+			"Satış planındaki sack sayılarını API'den tekrar alır (/kazanc satis yenile).", (b) -> run("satis yenile"));
 
 		// Mineshaft check, under its own heading below the forge plan.
 		int shaftY = shaftTop();
@@ -175,8 +189,11 @@ public final class SettingsScreen extends Screen {
 			"Mineshaft kazarken giydiğin loadout. Değiştirmek için o loadout'u oyunda giy, sonra buna bas (/kazanc hatirlat kazma <ad>).", (b) -> run("hatirlat kazma"));
 		spawnLoadout = add(colX[1], shaftY + ROW, colW, Component.empty(),
 			"Mineshaft ararken giydiğin loadout. Değiştirmek için o loadout'u oyunda giy, sonra buna bas (/kazanc hatirlat spawn <ad>).", (b) -> run("hatirlat spawn"));
-		loadout = add(colX[2], shaftY + ROW, colW, Component.empty(),
+		loadout = add(colX[2], shaftY + ROW, half, Component.empty(),
 			"Kazmaya değer mineshaft'e girince kazma loadout'unu, çıkınca (kazma loadout'u üstündeyse) spawn loadout'unu hatırlatır (/kazanc hatirlat loadout).", (b) -> run("hatirlat loadout"));
+		meter = add(colX[2] + half + 4, shaftY + ROW, colW - half - 4, Component.empty(),
+			"Vanguard corpse'lu mineshaft'te RNG Meter dolu ama drop seçili değilse ekranda yazar, bir kez sesli uyarır (/kazanc hatirlat meter). Meter'ı bilmesi için RNG Meter menüsünü bir kez açman yeter.",
+			(b) -> run("hatirlat meter"));
 
 		// Paid corpses, one button per type (Mito, 2026-12-23).
 		for (int i = 0; i < paidCorpses.length; i++) {
@@ -247,6 +264,11 @@ public final class SettingsScreen extends Screen {
 		return c.paidCorpses().isEmpty() ? Component.literal("Anahtarı düş: —") : onOff("Anahtarı düş", c.keyCost);
 	}
 
+	/** "Yemek/pot düş" button, also in the history menu. */
+	static Component foodCostText(Config c) {
+		return onOff("Yemek/pot düş", c.foodCost);
+	}
+
 	/** Labels and active states from the settings as they are now (commands change them). */
 	private void refresh() {
 		long now = System.currentTimeMillis();
@@ -270,6 +292,7 @@ public final class SettingsScreen extends Screen {
 		}
 		keyCost.setMessage(keyCostText(mod.config));
 		keyCost.active = !mod.config.paidCorpses().isEmpty();
+		foodCost.setMessage(foodCostText(mod.config));
 		autoFix.setMessage(onOff("Oto düzelt", mod.config.autoFix));
 		idle.setMessage(Component.literal(mod.config.idleSeconds > 0 ? "Boşta durma: " + mod.config.idleSeconds + " sn" : "Boşta durma: yok"));
 		idle.active = false;
@@ -285,7 +308,10 @@ public final class SettingsScreen extends Screen {
 		listDelete.active = mod.shoppingList != null;
 		gem.setMessage(onOff("Gem rehberi", mod.config.gemGuide));
 		food.setMessage(onOff("Yemek/pot hatırlatma", mod.config.remindFood));
-		loadout.setMessage(onOff("Loadout hatırlatma", mod.config.remindLoadout));
+		loadout.setMessage(onOff("Loadout", mod.config.remindLoadout));
+		meter.setMessage(onOff("Meter", mod.config.remindMeter));
+		sell.setMessage(onOff("Satış planı", mod.sellShown()));
+		sellRefresh.active = mod.sellShown() && mod.hasApiKey();
 		mineLoadout.setMessage(Component.literal("Kazma: " + mod.config.mineLoadout));
 		spawnLoadout.setMessage(Component.literal("Spawn: " + mod.config.spawnLoadout));
 		shaft.setMessage(onOff("Mineshaft bildirimi", mod.config.mineshaftNotify));
@@ -308,7 +334,7 @@ public final class SettingsScreen extends Screen {
 		g.text(font, "Session", colX[0] + 2, top - 11, History.HEAD, true);
 		g.text(font, "Kutu ve sayım", colX[1] + 2, top - 11, History.HEAD, true);
 		g.text(font, "API ve diğer", colX[2] + 2, top - 11, History.HEAD, true);
-		g.text(font, "Forge planı", colX[0] + 2, forgeTop() - 11, History.HEAD, true);
+		g.text(font, "Forge planı, gem rehberi, satış planı", colX[0] + 2, forgeTop() - 11, History.HEAD, true);
 		g.text(font, "Mineshaft", colX[0] + 2, shaftTop() - 11, History.HEAD, true);
 		g.text(font, "Paralı corpse loot'u", colX[0] + 2, corpseTop() - 11, History.HEAD, true);
 		g.text(font, "API anahtarı: " + mod.keyLine(), colX[2] + 2, top, History.TEXT, true);

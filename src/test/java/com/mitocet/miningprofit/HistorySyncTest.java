@@ -161,4 +161,16 @@ class HistorySyncTest {
 		assertEquals(1, config.history.sessions.size());
 		assertEquals("Mesaj okunamadı.", sync.answer("x", 1));
 	}
+
+	@Test
+	void foodCostIsASettingOfBothSides() {
+		config.history.find(1000).breakdown.addUsed("Filet O' Fortune", 1, 100_000);
+		JsonObject a = ask(sync, "", "", "", 1);
+		assertFalse(a.getAsJsonObject("set").get("food").getAsBoolean());
+		assertTrue(a.get("sessions").toString().contains("\"used\":{\"Filet O' Fortune\":{\"coins\":100000.0,\"counts\":{\"\":1.0}}}"), a.toString());
+		String rev = a.get("rev").getAsString();
+		assertEquals("[]", change("\"type\":\"set\",\"key\":\"food\",\"on\":true", 40));
+		assertTrue(config.foodCost);
+		assertTrue(ask(sync, id(), rev, "", 50).has("sessions"));
+	}
 }

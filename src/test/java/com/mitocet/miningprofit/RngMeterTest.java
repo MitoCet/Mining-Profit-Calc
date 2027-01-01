@@ -210,4 +210,30 @@ class RngMeterTest {
 		assertFalse(meter.onMenu(new RngMeter.Reading(5_000L, "", null), false, 30));
 		assertEquals("ok\nxp=5000\nxpAt=20\ndrop=\ndropAt=20", meter.answer());
 	}
+
+	@Test
+	void fullMeterWithoutADropNamesTheLastOneSelected() {
+		Prices p = Prices.parse("{\"items\":{\"SHATTERED_PENDANT\":{\"v\":500000000,\"name\":\"Shattered Locket\"},\"SKELETON_KEY\":{\"v\":40000000,\"name\":\"Skeleton Key\"},"
+			+ "\"REFINED_UMBER\":{\"v\":2900000,\"name\":\"Refined Umber\"}}}");
+		RngMeter.State st = new RngMeter.State();
+		RngMeter m = new RngMeter(st);
+		assertNull(m.fullFor(p)); // the menu was never opened
+		m.onMenu(new RngMeter.Reading(2_400_000L, "", null), true, 1);
+		assertNull(m.fullFor(p)); // best per XP: the Locket, not full yet
+		m.onMenu(new RngMeter.Reading(2_500_000L, "", null), true, 2);
+		assertEquals("Shattered Locket", m.fullFor(p));
+		m.onChatLine("You set your Frozen Corpses RNG Meter to drop Skeleton Key!", 3);
+		assertNull(m.fullFor(p));
+		m.onChatLine("You reset your selected drop for your Frozen Corpses RNG Meter!", 4);
+		assertEquals("Skeleton Key", m.fullFor(p));
+		m.onChatLine("You set your Frozen Corpses RNG Meter to drop Refined Umber!", 5);
+		m.onChatLine("You reset your selected drop for your Frozen Corpses RNG Meter!", 6);
+		assertEquals("Refined Umber", m.fullFor(p));
+	}
+
+	@Test
+	void vanguardCorpseWaits() {
+		assertTrue(Mineshaft.vanguardWaits(java.util.List.of("§b§lFrozen Corpses:", " §rVanguard: §cNOT LOOTED")));
+		assertFalse(Mineshaft.vanguardWaits(java.util.List.of(" Vanguard: LOOTED", " Lapis: NOT LOOTED")));
+	}
 }

@@ -31,10 +31,12 @@ Sonraki sürümler için elle indirmek gerekmez: oyunda `/kazanc update` yaz. Ye
 | `/kazanc uyari` | Bu session'daki uyarıları sohbete yazar |
 | `/kazanc corpse [tungsten\|umber\|vanguard\|hepsi\|yok]` | Hangi paralı corpse'ların loot'u sayılsın (varsayılan hiçbiri: sadece kazdıkların ve Lapis corpse'ları); `/kazanc` ve `/kazanc gecmis` menülerinde her tür için buton var |
 | `/kazanc anahtar` | Loot'u sayılan paralı corpse'ların anahtar fiyatını düşmeyi açar / kapatır; menülerde de buton |
+| `/kazanc yemek` | Yediğin Chilled Pristine Potato, Filet O' Fortune ve içtiğin Cold Resistance potunun maliyetini kazançtan ve saatlikten düşmeyi açar / kapatır; menülerde ve sitedeki Geçmiş'te de var |
+| `/kazanc satis [yenile]` | Sack'tekileri en çok coine satma planı: adım adım craft, forge, satış (aşağıya bak) |
 | `/kazanc api <anahtar>` | Hypixel API anahtarını kaydeder (sadece bu bilgisayarda, `config/mining-profit-calc.json`); `/kazanc api sil` siler. Siteyle kendiliğinden eşitlenebilir (aşağıya bak) |
 | `/kazanc kontrol` | Sack sayılarını Hypixel API ile karşılaştırır (aşağıya bak) |
 | `/kazanc update` | Yeni sürüm varsa indirilsin mi diye sorar, [Evet]'e basınca indirir; oyunu kapatıp açınca yeni sürüm yüklenir (eski jar kendiliğinden silinir). `/kazanc update bildirim`: SkyBlock'a ilk girişte yeni sürüm haberini açar/kapatır |
-| `/kazanc hatirlat [yemek\|loadout\|kazma <ad>\|spawn <ad>]` | Kazarken yemek ve pot (Chilled Pristine Potato, Filet O' Fortune, Cold Resistance) ve loadout hatırlatması: aç/kapa ve loadout adları (aşağıya bak) |
+| `/kazanc hatirlat [yemek\|loadout\|meter\|kazma <ad>\|spawn <ad>]` | Kazarken yemek ve pot (Chilled Pristine Potato, Filet O' Fortune, Cold Resistance) ve loadout hatırlatması: aç/kapa ve loadout adları (aşağıya bak) |
 | `/kazanc bosta [sn]` | Kaç saniye kazanç gelmezse sürenin duracağını gösterir / ayarlar (varsayılan 90, 0 = hiç durmasın) |
 | `/kazanc sackmesaj` | [Sacks] mesajlarını sohbette gizler / gösterir (mod gizliyken de okur ve sayar; menüde 'Sack mesajları' butonu) |
 
@@ -55,6 +57,16 @@ Kısayol tuşu: Ayarlar → Kontroller → Tuş atamaları → Mining Profit Cal
 - Mineshaft'ten çıkınca üstünde hâlâ kazma loadout'u varsa: spawn loadout'una dön. Loadout satırları en fazla 3 dk kalır.
 - Herhangi bir yerde kazarken Filet O' Fortune aktif değilse: ye. Kazarken bir yemek biterse "bitti!" yazar ve ses çalar.
 - Neyin aktif olduğu ve kalan süre **/effects** menüsünü açınca okunur (SkyHanni gibi). Bir kez açman yeter (birden çok sayfaysa hepsine bak); hiç bilinmiyorsa mod bir kez sohbete yazar, menüyü kendisi açmaz. Sonra süreyi mod sayar; oyun kapalıyken ya da SkyBlock dışındayken süre durur, dönünce kaldığı yerden devam eder. Mod yediğini ve içtiğin potu kendisi görür. `/kazanc hatirlat` kalan süreleri yazar; yanlışsa /effects'i tekrar aç. Tab listesinde Effects kısmı varsa o da okunur. Loadout sohbetteki "You equipped …!" mesajından okunur. Biçimler Surveyor'dan (LGPL-3.0) ve SkyHanni'den (LGPL-2.1), yemek bilgileri [wiki](https://hypixelskyblock.minecraft.wiki/)'den. Mod sadece hatırlatır, yemek yemez, loadout değiştirmez. Oyunda denenmedi.
+
+- **RNG Meter** (`/kazanc hatirlat meter`): mineshaft'te açılmamış Vanguard corpse varken meter dolu ama drop seçili değilse ekranda yazar, bir kez ses çalar. Doluluk en son seçtiğin drop'a göre; o hiç görülmediyse XP başına en değerli drop'a göre. Fikir Surveyor'dan (LGPL-3.0). Oyunda denenmedi.
+
+### Yemek ve pot maliyeti (`/kazanc yemek`)
+
+Kullanılan her yemek ve pot o session'a bir kez yazılır: Chilled Pristine Potato 250.000 ve Filet O' Fortune 100.000 (Brynmor'un fiyatı, [wiki](https://hypixelskyblock.minecraft.wiki/)), Cold Resistance potu Bazaar'daki malzemesinin üçte biri. Ayar açıkken kazançtan ve saatlikten düşülür, kapalıyken sadece geçmişte gri yazar. Session'dan önce kullanılan, session başlayınca hâlâ aktifse ona yazılır. Yöntem Surveyor'un (LGPL-3.0). Oyunda denenmedi.
+
+### Sack satış planı (`/kazanc satis`)
+
+Solda, sack'lerindekileri ve envanterindekileri en çok coine satmanın yolu: malzemeler kazanca göre sıralı, açık olanın altında adımlar (satın al, craftla, forge, Bazaar'a / NPC'ye sat) ve sende kalanlar. Yollar sitenin Mining kartlarıyla aynı (`mod-values.json`, `sell`). Satıra tıklayınca tek komut çalışır (`/viewrecipe`, `/recipe` ya da `/bz`); mod kendisi bir şey craftlamaz, satmaz. Sack sayıları Hypixel API'sinden gelir. Fikir Surveyor'dan (LGPL-3.0). Oyunda denenmedi.
 
 ### Session geçmişi (`/kazanc gecmis`)
 

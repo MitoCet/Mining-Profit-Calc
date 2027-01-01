@@ -14,6 +14,7 @@ import java.util.List;
  * a craft row opens that item's recipe (/viewrecipe, Supercraft from there), a buy row opens the
  * Bazaar search (/bz name) and copies the amount still to buy, [x] hides the box. One command per click,
  * nothing automatic (like SkyHanni's visitor shopping list, BazaarApi.searchForBazaarItem; LGPL-2.1).
+ * While the sell plan is on (/kazanc satis, SellPlan) it is shown here instead, with the same rows and clicks.
  * While an inventory or menu is open the list sits flush on its left and its rows can be clicked there too.
  */
 public final class ListHud {
@@ -49,12 +50,11 @@ public final class ListHud {
 	/** HUD layer: left side of the screen, a third of the way down. Skipped while a menu is open. */
 	public void render(GuiGraphicsExtractor g, DeltaTracker delta) {
 		if (container != null) return;
-		ShoppingList list = mod.shoppingList;
-		visible = list != null && mod.config.listVisible;
+		visible = mod.sellShown() || mod.shoppingList != null && mod.config.listVisible;
 		if (!visible) return;
 		Minecraft mc = Minecraft.getInstance();
 		Font font = mc.font;
-		lines = list.lines();
+		lines = mod.boxLines();
 		scale = 1f;
 		x = X;
 		ShoppingList.Line hover = chatOpen ? lineAt(mouseX, mouseY) : null;
@@ -72,13 +72,12 @@ public final class ListHud {
 	 * read the menu's leftPos/topPos the same way).
 	 */
 	public void renderInScreen(GuiGraphicsExtractor g, AbstractContainerScreen<?> screen, double mx, double my) {
-		ShoppingList list = mod.shoppingList;
-		visible = list != null && mod.config.listVisible;
+		visible = mod.sellShown() || mod.shoppingList != null && mod.config.listVisible;
 		mouseX = mx;
 		mouseY = my;
 		if (!visible) return;
 		Font font = Minecraft.getInstance().font;
-		lines = list.lines();
+		lines = mod.boxLines();
 		measure(font, null);
 		int right = screen.leftPos - GAP;
 		float s = Layout.fit(width, height, right - GAP, screen.height - 2 * GAP);
@@ -142,6 +141,7 @@ public final class ListHud {
 	}
 
 	private String hint(ShoppingList.Row r) {
+		if (mod.sellShown()) return SellPlan.hint(r);
 		if (r.action() == 'c') return "Tıkla: /viewrecipe " + r.id();
 		return "Tıkla: /bz " + r.name() + " · " + Format.count(mod.shoppingList.left(r)) + " panoya";
 	}
@@ -167,7 +167,8 @@ public final class ListHud {
 		ShoppingList.Line l = lineAt(mx, my);
 		if (l == null) return false;
 		if (lines.indexOf(l) == 0 && (mx - x) / scale >= width - PAD - 20) {
-			mod.runCommand("forge");
+			if (mod.sellShown()) mod.closeSell();
+			else mod.runCommand("forge");
 			return true;
 		}
 		if (l.row() == null) return true;
