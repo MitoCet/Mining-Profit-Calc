@@ -1765,7 +1765,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 				say(src, "Hypixel ~10 dk'dır güncellemedi, önceki session ayrı kontrol edilemedi. /kazanc kontrol önceki ve bu session'ı birlikte karşılaştırır.");
 				return;
 			}
-			report(src, auto, r, modCoins, now, previous);
+			report(src, auto, r, config.sackCheck.essence(counts), modCoins, now, previous);
 			if (previous) {
 				// The API now (after the previous session) is where the new session starts.
 				config.sackCheck.rebase(counts, now);
@@ -1776,7 +1776,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	}
 
 	/** Tells what a check found (and adds the missing items when Oto düzelt is on in the menu). */
-	private void report(FabricClientCommandSource src, boolean auto, SackCheck.Result r, double modCoins, long now, boolean previous) {
+	private void report(FabricClientCommandSource src, boolean auto, SackCheck.Result r, SackCheck.Essence essence, double modCoins, long now, boolean previous) {
 		String who = previous ? "Önceki session: " : "";
 		if (r.apiUnchanged()) {
 			if (auto) {
@@ -1790,6 +1790,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 		config.sackCheck.setMissing(r.diffs(), prices, previous);
 		// Kept with the session it belongs to, for /kazanc gecmis.
 		History.Check hc = History.check(r, modCoins, prices, now);
+		if (essence != null) {
+			hc.essenceApi = essence.api();
+			hc.essenceRead = essence.read();
+		}
 		if (endedState(previous, now)) {
 			History.Session rec = config.history.find(config.sackCheck.endedId);
 			if (rec != null) {
@@ -1800,6 +1804,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 			History.addHand(hc, config.sackCheck, config.liveCheck, config.autoFix, prices);
 			config.liveCheck = hc;
 		}
+		// Essence the mod missed is among the differences below.
+		if (!auto && essence != null && essence.read() >= essence.api()) say(src, who + "Fossil Essence: " + essence.text());
 		if (r.diffs().isEmpty()) {
 			config.sackCheck.lastReport = null;
 			tracker.clearApiWarnings();

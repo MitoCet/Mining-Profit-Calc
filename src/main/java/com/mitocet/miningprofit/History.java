@@ -197,6 +197,9 @@ public final class History {
 		/** Value of the differences (API - mod), netted per family; only families that went up (never taken off). */
 		public double diffCoins;
 		public List<Item> items = new ArrayList<>();
+		/** Fossil Essence gained by the profile's total and as the mod counted it (SackCheck.Essence); null = none or not known. */
+		public Long essenceApi;
+		public Long essenceRead;
 		/** Items to add with Düzelt (differences of the families that went up, item id -> count). Empty after adding. */
 		public Map<String, Long> missing = new HashMap<>();
 		/** Düzelt added this much (0 = not fixed). */
@@ -681,6 +684,11 @@ public final class History {
 			handWarning(out, c);
 			stashNote(out, c);
 			fark(out, c);
+		}
+		if (c.essenceApi != null && c.essenceRead != null) {
+			SackCheck.Essence e = new SackCheck.Essence(c.essenceApi, c.essenceRead);
+			out.add(Line.of("  Fossil Essence: " + e.numbers(), MUTED));
+			if (e.note() != null) out.add(Line.of("    " + e.note(), MUTED));
 		}
 		if (c.fixedCoins > 0) out.add(Line.of("  ✔ Düzelt ile eklendi: +" + Format.count(c.fixedCoins), GOOD));
 		double m = c.missingCoins();

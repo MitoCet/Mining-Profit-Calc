@@ -7,6 +7,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -385,5 +386,38 @@ class SackCheckTest {
 		SackCheck s = started();
 		s.onEssence(80);
 		assertEquals(List.of(), s.compare(Map.of("ESSENCE_FOSSIL", 15_000L), ESSENCE).diffs());
+	}
+
+	@Test
+	void bothEssenceNumbersAreTold() {
+		SackCheck s = essenceBase();
+		assertNull(s.essence(Map.of("ESSENCE_FOSSIL", 1000L)));
+		s.onEssence(80);
+		assertEquals("gerçek +80, mod +80 ✔", s.essence(Map.of("ESSENCE_FOSSIL", 1080L)).text());
+		assertEquals("gerçek +50, mod +80 (mod 30 fazla; essence harcadıysan normal)", s.essence(Map.of("ESSENCE_FOSSIL", 1050L)).text());
+		assertEquals("gerçek +100, mod +80 (mod 20 eksik)", s.essence(Map.of("ESSENCE_FOSSIL", 1100L)).text());
+		assertNull(s.essence(Map.of()));
+		assertNull(started().essence(Map.of("ESSENCE_FOSSIL", 5L)));
+	}
+
+	@Test
+	void soldEssenceIsLeftOutOfBothNumbers() {
+		SackCheck s = essenceBase();
+		s.onEssence(80);
+		s.onChatLine("[Bazaar] Sell Offer Setup! 1,080x Fossil Essence for 1,700,000 coins.", 1);
+		assertEquals(new SackCheck.Essence(80, 80), s.essence(Map.of("ESSENCE_FOSSIL", 0L)));
+		s.onChatLine("[Bazaar] Cancelled! Refunded 1,000x Fossil Essence from cancelling Sell Offer!", 2);
+		assertEquals(new SackCheck.Essence(80, 80), s.essence(Map.of("ESSENCE_FOSSIL", 1000L)));
+		s.setBase(Map.of("ESSENCE_FOSSIL", 1000L), 3);
+		assertEquals(0, s.essenceTraded);
+	}
+
+	@Test
+	void savedCheckShowsTheEssence() {
+		History.Check c = new History.Check();
+		assertFalse(History.checkLines(c).toString().contains("Fossil Essence"));
+		c.essenceApi = 50L;
+		c.essenceRead = 80L;
+		assertTrue(History.checkLines(c).toString().contains("Fossil Essence: gerçek +50, mod +80"));
 	}
 }

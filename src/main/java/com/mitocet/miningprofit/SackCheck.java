@@ -24,7 +24,8 @@ import java.util.regex.Matcher;
  *
  * Fossil Essence is checked the same way against the profile's essence total (Mito, 2026-12-24): what
  * the mod counted, plus what was bought and minus what was sold on the Bazaar (chat). Essence
- * spent elsewhere has no message, so a total lower than read is taken as spent, not as a difference.
+ * spent elsewhere has no message, so a total lower than read is no difference; both numbers are
+ * told with every check ({@link #essence}), so a count that is too high shows too (Mito, 2027-01-01).
  *
  * Hypixel saves the profile only every few minutes, so the API can be behind: if nothing changed
  * since the base the check says so instead of reporting differences.
@@ -38,6 +39,8 @@ public final class SackCheck {
 	public long baseAt;
 	/** Sum of the sack message lines since the base (item id -> amount). */
 	public Map<String, Long> read = new HashMap<>();
+	/** The Bazaar's part of the Fossil Essence in {@link #read}: bought minus sold since the base. */
+	public long essenceTraded;
 	/**
 	 * Mining items from corpse loot that no sack message has shown yet (item id -> count). The
 	 * earnings already counted them from the loot message; when the sack message for them never
@@ -115,7 +118,9 @@ public final class SackCheck {
 			// The coins of a filled sell offer are claimed with the same word; the essence left at its setup.
 			if (bz.group(1).equals("Claimed") && !bz.group(3).contains("bought for")) return;
 			long n = Math.round(Tracker.number(bz.group(2)));
-			onEssence(bz.group(1).startsWith("S") ? -n : n);
+			if (bz.group(1).startsWith("S")) n = -n;
+			onEssence(n);
+			essenceTraded += n;
 			return;
 		}
 		Matcher m = STASH_LINE.matcher(line.trim());
@@ -275,6 +280,7 @@ public final class SackCheck {
 		base = new HashMap<>(counts);
 		baseAt = now;
 		read = new HashMap<>();
+		essenceTraded = 0;
 		corpse = new HashMap<>();
 		missing = new HashMap<>();
 		missingEnded = false;
@@ -352,6 +358,38 @@ public final class SackCheck {
 	/** A base from before the essence was checked (or a profile without it) says nothing about it. */
 	private boolean comparable(String id, Map<String, Long> now) {
 		return !id.equals(Prices.FOSSIL_ESSENCE) || (base.containsKey(id) && now.containsKey(id));
+	}
+
+	/** Fossil Essence gained since the base, without Bazaar trades: by the profile's total and as the mod counted it. */
+	public record Essence(long api, long read) {
+		/** "gerçek +50, mod +80", with ✔ when they are the same. */
+		public String numbers() {
+			return "gerçek " + signed(api) + ", mod " + signed(read) + (api == read ? " ✔" : "");
+		}
+
+		/** What the difference means, null = none; more than the profile has is not called a mistake. */
+		public String note() {
+			long over = read - api;
+			if (over == 0) return null;
+			return over < 0 ? "mod " + Format.count(-over) + " eksik"
+				: "mod " + Format.count(over) + " fazla; essence harcadıysan normal";
+		}
+
+		public String text() {
+			return numbers() + (note() == null ? "" : " (" + note() + ")");
+		}
+
+		private static String signed(long n) {
+			return (n > 0 ? "+" : "") + Format.count(n);
+		}
+	}
+
+	/** Both Fossil Essence numbers; null when there was none or the base or the profile does not tell the total. */
+	public Essence essence(Map<String, Long> now) {
+		String id = Prices.FOSSIL_ESSENCE;
+		if (base == null || !base.containsKey(id) || !now.containsKey(id)) return null;
+		Essence e = new Essence(now.get(id) - base.get(id) - essenceTraded, read.getOrDefault(id, 0L) - essenceTraded);
+		return e.api() == 0 && e.read() == 0 ? null : e;
 	}
 
 	/** Compares the API counts now with the base and what was read; only mining items. */
