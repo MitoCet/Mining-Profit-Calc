@@ -25,7 +25,8 @@ import java.util.regex.Matcher;
  * Fossil Essence is checked the same way against the profile's essence total (Mito, 2026-12-24): what
  * the mod counted, plus what was bought and minus what was sold on the Bazaar (chat). Essence
  * spent elsewhere has no message, so a total lower than read is no difference; both numbers are
- * told with every check ({@link #essence}), so a count that is too high shows too (Mito, 2027-01-01).
+ * kept with every check ({@link #essence}) and shown in /kazanc gecmis only, never in chat (Mito,
+ * 2027-01-01), so a count that is too high can be seen too.
  *
  * Hypixel saves the profile only every few minutes, so the API can be behind: if nothing changed
  * since the base the check says so instead of reporting differences.
@@ -373,10 +374,6 @@ public final class SackCheck {
 			if (over == 0) return null;
 			return over < 0 ? "mod " + Format.count(-over) + " eksik"
 				: "mod " + Format.count(over) + " fazla; essence harcadıysan normal";
-		}
-
-		public String text() {
-			return numbers() + (note() == null ? "" : " (" + note() + ")");
 		}
 
 		private static String signed(long n) {

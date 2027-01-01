@@ -393,9 +393,13 @@ class SackCheckTest {
 		SackCheck s = essenceBase();
 		assertNull(s.essence(Map.of("ESSENCE_FOSSIL", 1000L)));
 		s.onEssence(80);
-		assertEquals("gerçek +80, mod +80 ✔", s.essence(Map.of("ESSENCE_FOSSIL", 1080L)).text());
-		assertEquals("gerçek +50, mod +80 (mod 30 fazla; essence harcadıysan normal)", s.essence(Map.of("ESSENCE_FOSSIL", 1050L)).text());
-		assertEquals("gerçek +100, mod +80 (mod 20 eksik)", s.essence(Map.of("ESSENCE_FOSSIL", 1100L)).text());
+		SackCheck.Essence same = s.essence(Map.of("ESSENCE_FOSSIL", 1080L));
+		assertEquals("gerçek +80, mod +80 ✔", same.numbers());
+		assertNull(same.note());
+		SackCheck.Essence over = s.essence(Map.of("ESSENCE_FOSSIL", 1050L));
+		assertEquals("gerçek +50, mod +80", over.numbers());
+		assertEquals("mod 30 fazla; essence harcadıysan normal", over.note());
+		assertEquals("mod 20 eksik", s.essence(Map.of("ESSENCE_FOSSIL", 1100L)).note());
 		assertNull(s.essence(Map.of()));
 		assertNull(started().essence(Map.of("ESSENCE_FOSSIL", 5L)));
 	}

@@ -1804,8 +1804,6 @@ public final class MiningProfitClient implements ClientModInitializer {
 			History.addHand(hc, config.sackCheck, config.liveCheck, config.autoFix, prices);
 			config.liveCheck = hc;
 		}
-		// Essence the mod missed is among the differences below.
-		if (!auto && essence != null && essence.read() >= essence.api()) say(src, who + "Fossil Essence: " + essence.text());
 		if (r.diffs().isEmpty()) {
 			config.sackCheck.lastReport = null;
 			tracker.clearApiWarnings();
@@ -1819,11 +1817,20 @@ public final class MiningProfitClient implements ClientModInitializer {
 			fix(src, true);
 			return;
 		}
+		// Fossil Essence is checked without a word in chat (Mito, 2027-01-01); /kazanc gecmis shows both numbers.
+		List<SackCheck.Diff> told = r.diffs().stream().filter(d -> !d.id().equals(Prices.FOSSIL_ESSENCE)).toList();
+		if (told.isEmpty()) {
+			config.sackCheck.lastReport = null;
+			tracker.clearApiWarnings();
+			save();
+			if (!auto) say(src, who + "§aSack sayıları tutuyor§r: API ile modun okuduğu aynı (" + r.matched() + " item). Kazanç: " + Format.coins(modCoins) + ".");
+			return;
+		}
 		boolean canFix = !config.sackCheck.missing.isEmpty();
 		// The same differences as the last check: one line, no new warning.
 		if (r.key().equals(config.sackCheck.lastReport)) {
 			if (!auto) {
-				say(src, who + "Önceki kontrolle aynı, değişen yok: " + r.diffs().size() + " itemde fark. Mod: "
+				say(src, who + "Önceki kontrolle aynı, değişen yok: " + told.size() + " itemde fark. Mod: "
 					+ Format.coins(modCoins) + " → API'ye göre gerçek: §a~" + Format.coins(modCoins + missingCoins) + "§r.");
 				if (canFix) src.sendFeedback(fixHint());
 			}
@@ -1833,7 +1840,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		save();
 		say(src, who + "§e⚠ Fark var§r (" + r.matched() + " item tutuyor). Gerçek (API) / modun okuduğu:");
 		int shown = 0;
-		for (SackCheck.Diff d : r.diffs()) {
+		for (SackCheck.Diff d : told) {
 			Prices.Item item = prices.byId(d.id());
 			double value = item != null ? item.value() : 0;
 			if (++shown > 12) continue;
@@ -1851,7 +1858,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		long before = tracker.warningCount;
 		// Only the newest difference stays in the warnings.
 		tracker.clearApiWarnings();
-		tracker.warn(Tracker.API_WARNING + r.diffs().size() + " itemde fark: mod " + Format.coins(modCoins)
+		tracker.warn(Tracker.API_WARNING + told.size() + " itemde fark: mod " + Format.coins(modCoins)
 			+ ", gerçek ~" + Format.coins(modCoins + missingCoins));
 		logWarnings(before, now);
 	}
