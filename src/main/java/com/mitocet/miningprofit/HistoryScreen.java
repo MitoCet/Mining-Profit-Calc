@@ -123,8 +123,15 @@ public final class HistoryScreen extends Screen {
 		keyCostButton = addRenderableWidget(Button.builder(SettingsScreen.keyCostText(mod.config), (b) -> {
 			mod.menuToggleKeyCost();
 			b.setMessage(SettingsScreen.keyCostText(mod.config));
-		}).pos(listX, height - 74).size(listW, 20).build());
+		}).pos(listX, height - 74).size((listW - 2) / 2, 20).build());
 		keyCostButton.active = !mod.config.paidCorpses().isEmpty();
+		// Food and potions off the earnings, on and off (Mito, 2027-01-01).
+		Button food = addRenderableWidget(Button.builder(SettingsScreen.foodCostText(mod.config), (b) -> {
+			mod.menuToggleFoodCost();
+			b.setMessage(SettingsScreen.foodCostText(mod.config));
+		}).pos(listX + (listW - 2) / 2 + 2, height - 74).size(listW - (listW - 2) / 2 - 2, 20).build());
+		food.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+			"Kullandığın Chilled Pristine Potato, Filet O' Fortune ve Cold Resistance potunun maliyeti kazançtan ve saatlikten düşülsün mü. Bütün sessionlar ve Toplam için.")));
 		autoFixButton = addRenderableWidget(Button.builder(autoFixText(), (b) -> {
 			mod.menuToggleAutoFix();
 			b.setMessage(autoFixText());

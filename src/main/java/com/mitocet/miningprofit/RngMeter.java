@@ -66,6 +66,8 @@ public final class RngMeter {
 		public Long xp;
 		/** {@link #key} of the selected drop, "" = none selected, null = not known. */
 		public String drop;
+		/** The last drop that was selected, kept while none is: the one the player fills the meter for; null = not seen yet. */
+		public String last;
 		/** Frozen Corpse Milestone 0-7, null = that menu was not opened. */
 		public Integer milestone;
 		/** Corpses looted so far, in the order of {@link #TYPES}: from the profile, then one more per corpse message; null = not known yet. */
@@ -153,7 +155,44 @@ public final class RngMeter {
 		return true;
 	}
 
+	/** The dear drops, by name: of these the site's Vanguard tab picks the best one by what it is worth per XP. */
+	private static final List<String> DEAR = List.of("Shattered Locket", "Frostbitten Dye", "Caged Wisp", "Skeleton Key", "Frozen Scute",
+		"Umber Plate", "Tungsten Plate", "Mithril Plate");
+
+	/**
+	 * The drop to select when the meter is full for it and none is selected (Mito, 2027-01-01), else null. Without a
+	 * selection the meter fills for no drop in particular, so it is the last one selected, or if that was never seen
+	 * the one worth most per XP. Like Surveyor, which goes by the last pick too (MeterReminder, RngMeter.off;
+	 * github.com/forenick/Surveyor, LGPL-3.0; own code).
+	 */
+	public String fullFor(Prices p) {
+		if (s.xp == null || s.drop == null || !s.drop.isEmpty()) return null;
+		String name = s.last == null ? null : title(s.last, p);
+		if (name == null) {
+			double best = 0;
+			for (String d : DEAR) {
+				Prices.Item i = p.byName(d);
+				double per = i == null ? 0 : i.value() / NEED.get(key(d));
+				if (per > best) {
+					best = per;
+					name = d;
+				}
+			}
+		}
+		return name != null && s.xp >= NEED.get(key(name)) ? name : null;
+	}
+
+	/** A drop's name from its {@link #key}; null = not one of the meter's drops. */
+	private static String title(String drop, Prices p) {
+		if (!NEED.containsKey(drop)) return null;
+		for (String d : DEAR) if (key(d).equals(drop)) return d;
+		for (Prices.Item i : p.all()) if (i.name() != null && key(i.name()).equals(drop)) return i.name();
+		return null;
+	}
+
 	private boolean select(String drop, long now) {
+		if (!drop.isEmpty()) s.last = drop;
+		else if (s.drop != null && !s.drop.isEmpty()) s.last = s.drop;
 		s.drop = drop;
 		s.dropAt = now;
 		return true;

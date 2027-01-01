@@ -31,7 +31,7 @@ import java.util.UUID;
 public final class HistorySync {
 	public static final String HEADER = "MPC-HISTORY 1";
 	/** Part of every rev: raise it when the answer's shape changes, so pages take the whole list again. */
-	private static final String FORMAT = "1-";
+	private static final String FORMAT = "2-";
 	/** Kontrol et is only for now: one that waited longer (page or game closed meanwhile) is dropped. */
 	private static final long CHECK_MS = 60_000;
 	/** Nulls are written: "no tag" must replace an old one on the page. */
@@ -80,7 +80,7 @@ public final class HistorySync {
 	private record SessionView(long start, long end, long ms, double coins, Breakdown bd, String tag, boolean tagAsk,
 		long fiestaMs, String fiestaBy, Boolean fiestaHand, CheckView check) {}
 
-	private record Settings(Set<String> paid, boolean keys, boolean autoFix) {}
+	private record Settings(Set<String> paid, boolean keys, boolean autoFix, boolean food) {}
 
 	/** Answers the page: applies its changes, then sends what it doesn't have. */
 	public String answer(String text, long now) {
@@ -130,7 +130,7 @@ public final class HistorySync {
 		a.addProperty("checkable", checkable);
 		if (!took || !rev.equals(string(q, "rev"))) {
 			a.add("tags", GSON.toJsonTree(h.tags == null ? List.of() : h.tags));
-			a.add("set", GSON.toJsonTree(new Settings(config.paidCorpses(), config.keyCost, config.autoFix)));
+			a.add("set", GSON.toJsonTree(new Settings(config.paidCorpses(), config.keyCost, config.autoFix, config.foodCost)));
 			List<SessionView> all = new ArrayList<>();
 			for (History.Session s : h.sessions) all.add(view(s));
 			a.add("sessions", GSON.toJsonTree(all));
@@ -147,7 +147,7 @@ public final class HistorySync {
 			History.Check c = s.check;
 			if (c != null) r = 31 * r + java.util.Objects.hash(c.at, c.fixedCoins, c.diffCoins, c.handOff, c.missing);
 		}
-		r = 31 * r + java.util.Objects.hash(h.tags, config.paidCorpses(), config.keyCost, config.autoFix, host.prices().loaded());
+		r = 31 * r + java.util.Objects.hash(h.tags, config.paidCorpses(), config.keyCost, config.autoFix, config.foodCost, host.prices().loaded());
 		return FORMAT + Long.toHexString(r);
 	}
 
@@ -226,6 +226,7 @@ public final class HistorySync {
 	private String set(Config config, String key, boolean on, long at) {
 		if (config.setAt(key) > at) return "Bir ayar oyunda sonradan değiştirilmiş, oyundaki kaldı.";
 		if (key.equals("keys")) config.setKeyCost(on, at);
+		else if (key.equals("food")) config.setFoodCost(on, at);
 		else if (key.equals("autoFix")) config.setAutoFix(on, at);
 		else if (Breakdown.PAID.contains(key)) {
 			if (config.paidCorpses().contains(key) != on) config.togglePaidCorpse(key);

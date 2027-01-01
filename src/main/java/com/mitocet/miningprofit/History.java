@@ -619,6 +619,7 @@ public final class History {
 		out.add(Line.of("", TEXT));
 		out.add(Line.of("Ne kazandım", HEAD));
 		earned(out, s.breakdown, corpses);
+		used(out, s.breakdown, corpses);
 		out.add(Line.of("", TEXT));
 		out.add(Line.of("Sack kontrolü (API)", HEAD));
 		if (s.check == null) out.add(Line.of("  Kontrol yapılmadı (API anahtarı yoktu ya da Hypixel henüz güncellemedi).", MUTED));
@@ -646,7 +647,14 @@ public final class History {
 		out.add(Line.of("", TEXT));
 		out.add(Line.of("Ne kazandım (" + list.size() + " session birlikte)", HEAD));
 		earned(out, bd, corpses);
+		used(out, bd, corpses);
 		return out;
+	}
+
+	/** The food and potions taken off, one red line like the keys (Mito, 2027-01-01); none while they are not taken off. Short names, to fit the line. */
+	private static void used(List<Line> out, Breakdown bd, Breakdown.Corpses corpses) {
+		String text = bd.usedText();
+		if (text != null && corpses.food()) out.add(new Line("Yemek ve pot: " + text.replace("Chilled ", "").replace(" O' Fortune", "").replace(" potu", ""), "-" + Format.coins(bd.usedCoins()), BAD, BAD));
 	}
 
 	/** Categories with their rows, as in the big box; corpses as set. */

@@ -91,6 +91,14 @@ public final class MiningProfitClient implements ClientModInitializer {
 	private GemHud gemHud;
 	/** The forge plan's shopping list (/kazanc forge); null = none loaded. */
 	public ShoppingList shoppingList;
+	private SackHud sackHud;
+	/** What to do with what is in the sacks (/kazanc satis, and the guide over an open sack). */
+	final SellPlan sellPlan = new SellPlan();
+	/** What the sell screen's refresh buttons are doing; the error of the last try, or null. */
+	boolean sellLoading;
+	boolean sellPricesLoading;
+	String sellError;
+	private final Consumables consumables = new Consumables();
 	/** The open ender chest page / backpack / vault ("ec:2"…), read with the inventory; null = none open. */
 	private String storageOpen;
 	private boolean listBaseAsked;
@@ -186,6 +194,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 			}
 			return net.minecraft.world.InteractionResult.PASS;
 		});
+		// A food in the hand was used: a quick click is over before a tick sees the key down.
+		net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, world, hand) -> {
+			if (world.isClientSide()) useAt = System.currentTimeMillis();
+			return net.minecraft.world.InteractionResult.PASS;
+		});
 		ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
 			if (!overlay) onMessage(message);
 		});
@@ -214,6 +227,9 @@ public final class MiningProfitClient implements ClientModInitializer {
 		}
 		listHud = new ListHud(this);
 		gemHud = new GemHud(this);
+		sackHud = new SackHud(this);
+		if (config.sellWays == null) config.sellWays = new java.util.HashMap<>();
+		sellPlan.useChoices(config.sellWays);
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("miningprofit", "list"), listHud::render);
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("miningprofit", "mineshaft"), this::renderShaftBanner);
 		// The site's "Moda gönder" button sends the mineshaft settings here, its API key sync (KeyShare) too (127.0.0.1 only).
@@ -335,13 +351,24 @@ public final class MiningProfitClient implements ClientModInitializer {
 					ScreenEvents.remove(screen).register((s) -> gemHud.release());
 					// The guide may need the room on the left: no forge list there while it is on.
 					if (config.gemGuide) return;
+				} else if (screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> menu) {
+					// Another sack: what to do with the mining materials in it (Mito, 2027-01-01).
+					sackHud.opened();
+					ScreenEvents.afterExtract(screen).register((s, g, mx, my, delta) -> sackHud.renderInScreen(g, menu, mx, my));
+					ScreenMouseEvents.allowMouseClick(screen).register((s, e) -> !sackHud.click(e.x(), e.y(), e.button()));
+					ScreenMouseEvents.allowMouseRelease(screen).register((s, e) -> !sackHud.release());
+					ScreenMouseEvents.allowMouseScroll(screen).register((s, mx, my, dx, dy) -> !sackHud.scroll(mx, my, dy));
+					ScreenEvents.remove(screen).register((s) -> sackHud.release());
 				}
 			}
 			// An inventory or menu (forge, chest, sack…): the forge list is drawn flush on its left and clickable.
 			if (screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> menu) {
 				listHud.container = menu;
-				ScreenEvents.afterExtract(screen).register((s, g, mx, my, delta) -> listHud.renderInScreen(g, menu, mx, my));
-				ScreenMouseEvents.allowMouseClick(screen).register((s, e) -> !listHud.click(e.x(), e.y(), e.button()));
+				boolean sack = Tracker.isSackMenu(screen.getTitle().getString());
+				ScreenEvents.afterExtract(screen).register((s, g, mx, my, delta) -> {
+					if (!sack || !sackHud.onLeft()) listHud.renderInScreen(g, menu, mx, my);
+				});
+				ScreenMouseEvents.allowMouseClick(screen).register((s, e) -> sack && sackHud.onLeft() || !listHud.click(e.x(), e.y(), e.button()));
 				ScreenEvents.remove(screen).register((s) -> {
 					if (listHud.container == s) listHud.container = null;
 				});
@@ -381,6 +408,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		// Save every 30 seconds while running, so a crash loses little.
 		ClientTickEvents.END_CLIENT_TICK.register((client) -> {
 			fossilWatch.onTick(client);
+			if (client.options.keyUse.isDown()) useAt = System.currentTimeMillis();
 			// Look at the inventory twice a second: items put from it into the sacks are not earnings.
 			if (ticks % 10 == 0) readInventory(client);
 			if (ticks % 10 == 5) {
@@ -593,6 +621,15 @@ public final class MiningProfitClient implements ClientModInitializer {
 				.then(ClientCommands.literal("anahtar").executes((c) -> {
 					return done(c, toggleKeyCost());
 				}))
+				.then(ClientCommands.literal("yemek").executes((c) -> done(c, toggleFoodCost())))
+				.then(ClientCommands.literal("satis")
+					.executes((c) -> {
+						lastSrc = c.getSource();
+						openSell(null);
+						return Command.SINGLE_SUCCESS;
+					})
+					.then(ClientCommands.argument("islem", com.mojang.brigadier.arguments.StringArgumentType.greedyString()).executes((c) ->
+						sellCommand(c, com.mojang.brigadier.arguments.StringArgumentType.getString(c, "islem").trim().toLowerCase(java.util.Locale.ROOT)))))
 				.then(ClientCommands.literal("sackmesaj").executes((c) -> done(c, toggleSackMessages())))
 				.then(ClientCommands.literal("bosta")
 					.executes((c) -> say(c, config.idleSeconds > 0
@@ -691,6 +728,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			long warned = tracker.warningCount;
 			config.sackCheck.onSackMessage(hovers, prices);
 			if (shoppingList != null) shoppingList.onSackMessage(hovers);
+			sellPlan.onSackMessage(hovers, prices, now);
 			double coins = tracker.onSackMessage(hovers, now);
 			// With the log on everything goes in; with it off only messages that gave a warning.
 			if (config.debugLog || tracker.warningCount != warned) debug.sack(hovers, coins, now);
@@ -705,10 +743,14 @@ public final class MiningProfitClient implements ClientModInitializer {
 		for (String line : Tracker.lines(text)) {
 			config.sackCheck.onChatLine(Tracker.strip(line), now);
 			if (shoppingList != null) shoppingList.onChatLine(Tracker.strip(line));
+			sellPlan.onChatLine(Tracker.strip(line), prices);
 			if (rngMeter.onChatLine(Tracker.strip(line), now)) save();
 			corpseLog.onChatLine(Tracker.strip(line), prices, now);
 			reminder.onChatLine(line);
-			if (Reminder.coldBuff(line)) reminder.onCold(coldPotionMs, now);
+			if (Reminder.coldBuff(line)) {
+				reminder.onCold(coldPotionMs, now);
+				if (!Reminder.splashedByOther(line)) used(Reminder.Food.COLD, now);
+			}
 			String loadout = Reminder.equipped(line);
 			if (loadout != null) {
 				config.wornLoadout = loadout;
@@ -760,6 +802,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		// The item held on the cursor in a menu still belongs to the inventory.
 		add(stacks, player.containerMenu.getCarried());
 		long now = System.currentTimeMillis();
+		sellPlan.setInventory(stacks, prices);
 		if (shoppingList != null) {
 			shoppingList.setInventory(stacks);
 			if (storageOpen != null) {
@@ -948,7 +991,8 @@ public final class MiningProfitClient implements ClientModInitializer {
 			+ (tracker.running() ? (tracker.idle(now) ? " · boşta" : "") : " · durdu"));
 		say(c, "Toplam: " + Format.coins(t) + " (" + Format.time(tms) + ", "
 			+ Format.coins(Tracker.perHour(t, tms)) + "/sa)"
-			+ (config.keyCost && !config.paidCorpses().isEmpty() ? " · anahtarlar düşüldü" : ""));
+			+ (config.keyCost && !config.paidCorpses().isEmpty() ? " · anahtarlar düşüldü" : "")
+			+ (config.foodCost ? " · yemek ve pot düşüldü" : ""));
 		return say(c, "§7Tüm komutlar: /kazanc help");
 	}
 
@@ -1134,6 +1178,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		List<String> tab = tabLines(client);
 		reminder.onPetTab(tab);
 		reminder.onEffects(Reminder.fromTab(tab), footer == null ? null : Reminder.fromFooter(footer.getString()), now);
+		if (consumables.tick(tracker, prices, reminder::active)) save();
 		if (Reminder.changed(config.effectsLeft, reminder.saved())) save();
 		List<String> sidebar = sidebarLines(client);
 		if ((hit || client.gameMode != null && client.gameMode.isDestroying()) && miningTool(client.player.getMainHandItem())
@@ -1143,6 +1188,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 
 		Reminder.Lines l = reminder.lines(config.remindFood, config.remindLoadout, config.wornLoadout, config.mineLoadout, config.spawnLoadout, now);
 		reminderLines = l.lines();
+		meterTick(client, tab, now);
 		if (!l.ended().isEmpty()) {
 			shaftBanner = "§c" + String.join(", ", l.ended().stream().map((f) -> f.title).toList()) + " bitti!";
 			shaftBannerUntil = now + 4000;
@@ -1152,6 +1198,34 @@ public final class MiningProfitClient implements ClientModInitializer {
 			unreadableTold = true;
 			chat(Component.literal("§6[Kazanç] §eYemek ve potların aktif mi bilinmiyor§r: bir kez /effects yazıp menüyü aç (birden çok sayfaysa hepsine bak). §7(kapatmak için /kazanc hatirlat yemek)"));
 		}
+	}
+
+	/** The mineshaft (its level) the full RNG Meter was told in, so the big text comes once. */
+	private net.minecraft.client.multiplayer.ClientLevel meterTold;
+
+	/** A Vanguard corpse waits, the meter is full and no drop is selected: its loot would not use the meter (Mito, 2027-01-01). */
+	private void meterTick(Minecraft client, List<String> tab, long now) {
+		if (!config.remindMeter || shaftCode == null || !Mineshaft.vanguardWaits(tab)) return;
+		String drop = rngMeter.fullFor(prices);
+		if (drop == null) return;
+		String line = "§6RNG Meter dolu, drop seç: §f" + drop + " §b(/rng)";
+		if (!reminder.closed(line)) {
+			List<String> lines = new ArrayList<>(reminderLines);
+			lines.add(0, line);
+			reminderLines = lines;
+		}
+		if (meterTold == client.level) return;
+		meterTold = client.level;
+		shaftBanner = "§cRNG Meter dolu, drop seçili değil!";
+		shaftBannerUntil = now + 4000;
+		client.player.playSound(net.minecraft.sounds.SoundEvents.EXPERIENCE_ORB_PICKUP, 1f, 0.6f);
+	}
+
+	/** A food or potion of the player's own was used: its cost goes to the session (/kazanc yemek takes it off). */
+	private void used(Reminder.Food f, long now) {
+		consumables.used(f, tracker, prices);
+		save();
+		if (config.debugLog) debug.simple("used " + f.name() + (tracker.running() ? " " + Math.round(Consumables.cost(f, prices)) : " (no session)"), now);
 	}
 
 	private net.minecraft.client.multiplayer.ClientLevel reminderLevel;
@@ -1166,6 +1240,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 		return reminderLevelAt;
 	}
 
+	/** The last right click with an item, and how long after it a food gone from the hand was eaten (as Surveyor). */
+	private long useAt;
+	private static final long USE_MS = 2_500;
+
 	/** One less of a food that was in the hand, with no menu open: it was eaten. */
 	private void readFood(Minecraft client, long now) {
 		Inventory inv = client.player.getInventory();
@@ -1177,7 +1255,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 				if (!stack.isEmpty() && Tracker.strip(stack.getHoverName().getString()).trim().equals(f.title)) n += stack.getCount();
 			}
 			Integer before = foodCounts.put(f, n);
-			if (before != null && n == before - 1 && foodHeld == f && !menu) reminder.onEaten(f, now);
+			if (before != null && n == before - 1 && foodHeld == f && !menu) {
+				reminder.onEaten(f, now);
+				// Dropped (Q) also leaves the hand: only after a right click was it eaten.
+				if (now - useAt <= USE_MS) used(f, now);
+			}
 		}
 		net.minecraft.world.item.component.ItemLore lore = client.player.getMainHandItem().get(net.minecraft.core.component.DataComponents.LORE);
 		long potion = lore == null ? 0 : Reminder.potionTime(lore.lines().stream().map(Component::getString).toList());
@@ -1200,7 +1282,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			+ (!reminder.known(f) ? "§ebilinmiyor (/effects aç)§r" : reminder.active(f) ? "§a" + Math.max(1, left.get(f.name()) / 60_000) + " dk§r" : "aktif değil")).toList());
 		return foods + ". Yemek ve pot hatırlatma " + (config.remindFood ? "§aaçık§r" : "kapalı") + ", loadout hatırlatma " + (config.remindLoadout ? "§aaçık§r" : "kapalı")
 			+ ". Kazma: " + config.mineLoadout + ", spawn: " + config.spawnLoadout + ", üstündeki: " + (config.wornLoadout == null ? "bilinmiyor" : config.wornLoadout)
-			+ ". §7(/kazanc hatirlat yemek | loadout | kazma <ad> | spawn <ad>)";
+			+ ". §7(/kazanc hatirlat yemek | loadout | meter | kazma <ad> | spawn <ad>)";
 	}
 
 	/** yemek, loadout: on/off; kazma, spawn: the loadout's name, without one the loadout worn now. */
@@ -1218,6 +1300,11 @@ public final class MiningProfitClient implements ClientModInitializer {
 				save();
 				return done(c, "Loadout hatırlatma " + (config.remindLoadout ? "açık." : "kapalı."));
 			}
+			case "meter" -> {
+				config.remindMeter = !config.remindMeter;
+				save();
+				return done(c, "Vanguard'da RNG Meter uyarısı " + (config.remindMeter ? "açık." : "kapalı."));
+			}
 			case "kazma", "spawn" -> {
 				String name = p.length > 1 ? p[1].trim() : config.wornLoadout;
 				if (name == null) return say(c, "§cÜstündeki loadout bilinmiyor.§r Önce oyunda o loadout'u giy, sonra tekrar bas (ya da /kazanc hatirlat " + op + " <ad>).");
@@ -1227,7 +1314,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 				return done(c, (op.equals("kazma") ? "Kazma" : "Spawn") + " loadout'u: " + name + ".");
 			}
 			default -> {
-				return say(c, "Kullanım: /kazanc hatirlat yemek | loadout (aç/kapa), /kazanc hatirlat kazma <ad> | spawn <ad>");
+				return say(c, "Kullanım: /kazanc hatirlat yemek | loadout | meter (aç/kapa), /kazanc hatirlat kazma <ad> | spawn <ad>");
 			}
 		}
 	}
@@ -1387,6 +1474,84 @@ public final class MiningProfitClient implements ClientModInitializer {
 				return say(c, "Kullanım: /kazanc forge (aç/kapa), /kazanc forge yukle | yenile | sil");
 			}
 		}
+	}
+
+	// ---------- sack sell plan (/kazanc satis) ----------
+	/** The sell screen; the sack counts are asked for on opening unless they just came. */
+	private void openSell(String family) {
+		pendingScreen = () -> new SellScreen(this, family);
+		sellError = null;
+		if (hasKey() && System.currentTimeMillis() - sellPlan.loadedAt > 60_000) sellSacks();
+	}
+
+	/** A row of the guide over an open sack: that menu closes first, as with Esc. */
+	void openSellFromSack(String family) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (player == null) return;
+		player.closeContainer();
+		openSell(family);
+	}
+
+	/** /kazanc satis rehber [yer]: the guide over an open sack on or off, or back to its default place and size. */
+	private int sellCommand(CommandContext<FabricClientCommandSource> c, String op) {
+		if (op.equals("rehber")) {
+			config.sackGuide = !config.sackGuide;
+			save();
+			return done(c, config.sackGuide ? "Sack rehberi açık." : "Sack rehberi kapalı (/kazanc satis rehber ile açılır).");
+		}
+		if (op.equals("rehber yer")) {
+			config.sackX = null;
+			config.sackY = null;
+			config.sackScale = 1f;
+			save();
+			return done(c, "Sack rehberi varsayılan yerine döndü.");
+		}
+		return say(c, "Kullanım: /kazanc satis (ekranı aç), /kazanc satis rehber (sack üstündeki kutu aç/kapa), /kazanc satis rehber yer (yerini sıfırla)");
+	}
+
+	/** "Sack'leri yenile"; an error is shown in the screen. */
+	void sellSacks() {
+		if (sellLoading || !hasKey()) return;
+		sellLoading = true;
+		sellError = null;
+		fetchSacks((counts) -> {
+			sellLoading = false;
+			sellPlan.setBase(counts, System.currentTimeMillis());
+		}, (err) -> {
+			sellLoading = false;
+			sellError = err;
+		});
+	}
+
+	/** "Fiyatları yenile" in the sell screen. */
+	void sellPrices() {
+		if (sellPricesLoading) return;
+		sellPricesLoading = true;
+		sellError = null;
+		refreshPricesAsync((err) -> {
+			sellPricesLoading = false;
+			if (err != null) sellError = "Fiyatlar alınamadı (" + err + "), eski fiyatlar duruyor.";
+		});
+	}
+
+	/** {@code way} "" = the best one again. */
+	void sellChoose(String family, String way) {
+		sellPlan.choose(family, way.isEmpty() ? null : way);
+		save();
+	}
+
+	void sellAuto() {
+		config.sellWays.clear();
+		save();
+	}
+
+	/** A click on a step: its one command; the amount to buy goes to the clipboard. */
+	void sellStep(SellPlan.Act a) {
+		Minecraft mc = Minecraft.getInstance();
+		String command = SellPlan.command(a);
+		if (mc.player == null || command == null) return;
+		if (a.kind() == 'b') mc.keyboardHandler.setClipboard(String.valueOf(a.n()));
+		mc.player.connection.sendCommand(command);
 	}
 
 	/** A click on a list row: one command, only on the player's click. */
@@ -2195,6 +2360,17 @@ public final class MiningProfitClient implements ClientModInitializer {
 		togglePaidCorpse(type);
 	}
 
+	/** Flips taking the food and potions off (/kazanc yemek and its button in the menus). */
+	private String toggleFoodCost() {
+		config.setFoodCost(!config.foodCost, System.currentTimeMillis());
+		save();
+		return "Yemek ve pot maliyeti kazançtan " + (config.foodCost ? "düşülüyor." : "düşülmüyor.");
+	}
+
+	public void menuToggleFoodCost() {
+		toggleFoodCost();
+	}
+
 	public void menuToggleKeyCost() {
 		toggleKeyCost();
 	}
@@ -2469,10 +2645,18 @@ public final class MiningProfitClient implements ClientModInitializer {
 
 	/** {@code quiet}: errors go only to the log (the mod's own checks). */
 	private void fetchSacks(FabricClientCommandSource src, boolean quiet, java.util.function.Consumer<Map<String, Long>> then) {
+		fetchSacks(then, (err) -> {
+			if (quiet) LOG.warn("Auto sack check: {}", err);
+			else say(src, "§c" + err);
+		});
+	}
+
+	/** {@code fail} gets the error's text; both run on the game thread. */
+	private void fetchSacks(java.util.function.Consumer<Map<String, Long>> then, java.util.function.Consumer<String> fail) {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
 		if (player == null) {
-			if (!quiet) say(src, "Oyunda değilsin, API'ye bakılamadı.");
+			fail.accept("Oyunda değilsin, API'ye bakılamadı.");
 			return;
 		}
 		String uuid = player.getUUID().toString().replace("-", "");
@@ -2500,8 +2684,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			String err = error;
 			mc.execute(() -> {
 				if (got != null) then.accept(got);
-				else if (quiet) LOG.warn("Auto sack check: {}", err);
-				else say(src, "§c" + err);
+				else fail.accept(err);
 			});
 		}, "miningprofit-hypixel");
 		t.setDaemon(true);
@@ -2538,7 +2721,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 			Minecraft.getInstance().execute(this::revalueCoal);
 			if (config.debugLog) debug.prices(pricesJson, System.currentTimeMillis());
 			try {
-				Files.writeString(pricesFile, res.body(), StandardCharsets.UTF_8);
+				Config.writeSafely(pricesFile, res.body());
 			} catch (Exception e) {
 				LOG.warn("Could not save mining values: {}", e.toString());
 			}

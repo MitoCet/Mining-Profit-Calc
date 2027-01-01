@@ -44,6 +44,10 @@ public final class Config {
 	public Set<String> paidCorpses;
 	/** Take the corpse keys used off the earnings (/kazanc anahtar). Only the keys of the types in paidCorpses. */
 	public boolean keyCost;
+	/** Take what the mining food and potions used cost off the earnings (/kazanc yemek); they are recorded either way. */
+	public boolean foodCost;
+	/** Tell in a Vanguard mineshaft that the RNG Meter is full with no drop selected (/kazanc hatirlat meter). */
+	public boolean remindMeter = true;
 	/** Seconds with nothing earned after which the time stops (/kazanc bosta); 0 = never. */
 	public int idleSeconds = 90;
 	/** Hide [Sacks] messages from chat (/kazanc sackmesaj); the mod still reads them. */
@@ -76,6 +80,13 @@ public final class Config {
 	public Integer gemX;
 	public Integer gemY;
 	public float gemScale = 1f;
+	/** Ways chosen in /kazanc satis: family -> way (SellPlan.choose); the others go the best way. */
+	public java.util.Map<String, String> sellWays = new java.util.HashMap<>();
+	/** Sack guide over an open sack (/kazanc satis rehber) and where the player put it, as for the gem guide. */
+	public boolean sackGuide = true;
+	public Integer sackX;
+	public Integer sackY;
+	public float sackScale = 1f;
 	/** Glacite Mineshaft check (/kazanc mineshaft): tell on entering whether it is worth mining. */
 	public boolean mineshaftNotify = true;
 	/** Least Lapis corpses per mineshaft code as the site sent it (0 = always, -1 = never); null = default 1 for all. */
@@ -131,6 +142,11 @@ public final class Config {
 		changed("keys", at);
 	}
 
+	public void setFoodCost(boolean on, long at) {
+		foodCost = on;
+		changed("food", at);
+	}
+
 	public void setAutoFix(boolean on, long at) {
 		autoFix = on;
 		changed("autoFix", at);
@@ -145,7 +161,7 @@ public final class Config {
 
 	/** Which corpses count, from both settings. */
 	public Breakdown.Corpses corpses() {
-		return new Breakdown.Corpses(paidCorpses(), keyCost);
+		return new Breakdown.Corpses(paidCorpses(), keyCost, foodCost);
 	}
 
 	/** A session ended because the game was closed. */
@@ -178,19 +194,23 @@ public final class Config {
 	/** Written to a temporary file first, so a crash while saving never leaves half a file (the history is in it). */
 	public void save(Path file) {
 		try {
-			Files.createDirectories(file.getParent());
-			String json = GSON.toJson(this);
-			Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-			Files.writeString(tmp, json, StandardCharsets.UTF_8);
-			try {
-				Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-			} catch (IOException e) {
-				// The file is held open by something (Windows): write it directly, as before.
-				Files.writeString(file, json, StandardCharsets.UTF_8);
-				Files.deleteIfExists(tmp);
-			}
+			writeSafely(file, GSON.toJson(this));
 		} catch (Exception e) {
 			MiningProfitClient.LOG.warn("Could not write {}", file, e);
+		}
+	}
+
+	/** Through a temporary file, so the old one stays whole until the new one is; also for the kept prices. */
+	static void writeSafely(Path file, String json) throws IOException {
+		Files.createDirectories(file.getParent());
+		Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+		Files.writeString(tmp, json, StandardCharsets.UTF_8);
+		try {
+			Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+		} catch (IOException e) {
+			// The file is held open by something (Windows): write it directly, as before.
+			Files.writeString(file, json, StandardCharsets.UTF_8);
+			Files.deleteIfExists(tmp);
 		}
 	}
 }

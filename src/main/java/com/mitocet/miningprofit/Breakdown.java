@@ -40,8 +40,13 @@ public final class Breakdown {
 	/**
 	 * Which paid corpses count (/kazanc corpse, a type each) and whether the keys of those are
 	 * taken off (/kazanc anahtar). Keys of corpses that do not count are never taken off. Mito, 2026-12-23.
+	 * food: what the mining food and potions cost is taken off too (/kazanc yemek). Mito, 2027-01-01.
 	 */
-	public record Corpses(Set<String> paid, boolean keys) {
+	public record Corpses(Set<String> paid, boolean keys, boolean food) {
+		public Corpses(Set<String> paid, boolean keys) {
+			this(paid, keys, false);
+		}
+
 		public static final Corpses LAPIS = new Corpses(Set.of(), false);
 		public static final Corpses ALL = new Corpses(Set.copyOf(PAID), false);
 		public static final Corpses ALL_LESS_KEYS = new Corpses(Set.copyOf(PAID), true);
@@ -76,12 +81,16 @@ public final class Breakdown {
 	/** Corpses looted per type (LAPIS, TUNGSTEN…), kept since the type is (after v1.0.60). */
 	public Map<String, Double> corpses = new HashMap<>();
 
+	/** Mining food and potions used (name -> count and what they cost), see {@link Consumables}; null in older saves. */
+	public Map<String, Row> used = new HashMap<>();
+
 	public void clear() {
 		cats.clear();
 		keys = new HashMap<>();
 		keyCoins = 0;
 		paidKeys = new HashMap<>();
 		corpses = new HashMap<>();
+		used = new HashMap<>();
 	}
 
 	/** A separate copy (a saved session keeps what it earned from, apart from the live one). */
@@ -125,6 +134,36 @@ public final class Breakdown {
 		if (o.corpses != null) o.corpses.forEach((type, n) -> addCorpse(type, sign * n));
 		if (o.paidKeys != null) o.paidKeys.forEach((type, r) -> r.counts.forEach((k, n) -> addPaidKey(type, k, sign * n, 0)));
 		if (o.paidKeys != null) o.paidKeys.forEach((type, r) -> addPaidKey(type, null, 0, sign * r.coins));
+		if (o.used != null) o.used.forEach((name, r) -> addUsed(name, sign * r.counts.getOrDefault("", 0.0), sign * r.coins));
+	}
+
+	/** A food or potion was used (n negative: taken out again). */
+	public void addUsed(String name, double n, double coins) {
+		if (used == null) used = new HashMap<>();
+		Row r = used.computeIfAbsent(name, (k) -> new Row());
+		r.coins = Math.max(0, r.coins + coins);
+		if (r.counts.merge("", n, Double::sum) <= 1e-9) used.remove(name);
+	}
+
+	/** What the food and potions used cost, whether taken off or not. */
+	public double usedCoins() {
+		double t = 0;
+		if (used != null) for (Row r : used.values()) t += r.coins;
+		return t;
+	}
+
+	/** What is taken off for them: nothing while /kazanc yemek is off. */
+	public double usedCost(Corpses set) {
+		return set.food() ? usedCoins() : 0;
+	}
+
+	/** "2 Chilled Pristine Potato, 1 Filet O' Fortune" or null when nothing was used. */
+	public String usedText() {
+		if (used == null || used.isEmpty()) return null;
+		List<String> out = new ArrayList<>();
+		used.entrySet().stream().sorted(Comparator.comparingDouble((Map.Entry<String, Row> e) -> e.getValue().coins).reversed().thenComparing(Map.Entry::getKey))
+			.forEach((e) -> out.add(Format.count(e.getValue().counts.getOrDefault("", 0.0)) + " " + e.getKey()));
+		return String.join(", ", out);
 	}
 
 	/** A key used on a corpse of this type (n = 1), or given back (n = -1, coins negative). */

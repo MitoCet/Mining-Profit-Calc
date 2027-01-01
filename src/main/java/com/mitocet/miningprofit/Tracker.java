@@ -975,12 +975,18 @@ public final class Tracker {
 		totalBreakdown.addKey(type, name, n, n * value);
 	}
 
+	/** A mining food or potion was used: kept apart from the earnings, like the keys, with what it cost now. */
+	public void useFood(String name, double coins) {
+		sessionBreakdown.addUsed(name, 1, coins);
+		totalBreakdown.addUsed(name, 1, coins);
+	}
+
 	/**
 	 * Earnings as shown: without the loot of the paid corpses turned off, and less the keys of the
-	 * counted ones while those are taken off.
+	 * counted ones while those are taken off, and the food and potions while /kazanc yemek is on.
 	 */
 	public static double net(double coins, Breakdown bd, Breakdown.Corpses corpses) {
-		return coins - bd.hiddenLoot(corpses) - bd.keyCost(corpses);
+		return coins - bd.hiddenLoot(corpses) - bd.keyCost(corpses) - bd.usedCost(corpses);
 	}
 
 	private void closeCorpse() {

@@ -146,6 +146,13 @@ public final class Reminder {
 	private static final Pattern PET = Pattern.compile("(?:You summoned your|Autopet equipped your) (?:\\[Lvl \\d+] )?(.+?)(?: ✦)?!.*");
 	private static final Pattern PET_TAB = Pattern.compile("\\[Lvl \\d+] (?:\\[.*?] )?(.+?)(?: ✦)?");
 
+	private static final Pattern SPLASHED = Pattern.compile("BUFF! You were splashed by .*");
+
+	/** Somebody else's potion: it works, but the player didn't pay for it. */
+	public static boolean splashedByOther(String line) {
+		return SPLASHED.matcher(COLOR.matcher(line).replaceAll("").trim()).matches();
+	}
+
 	/** The chat line of using (or being splashed with) a Cold Resistance potion. */
 	public static boolean coldBuff(String line) {
 		return BUFF.matcher(COLOR.matcher(line).replaceAll("").trim()).matches();
@@ -450,6 +457,11 @@ public final class Reminder {
 
 	private static String line(Food f) {
 		return (f == Food.COLD ? "§6İç: §f" : "§6Ye: §f") + f.title + " §b(" + f.gives + ")";
+	}
+
+	/** Also for lines that don't come from here (the RNG Meter's). */
+	public boolean closed(String line) {
+		return closed.contains(line);
 	}
 
 	public void close(String line) {
