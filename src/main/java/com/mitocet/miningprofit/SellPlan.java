@@ -19,18 +19,24 @@ import java.util.regex.Pattern;
  * what to craft, what to put into the forge, what to buy for it and where to sell. The ways come from the site
  * (mod-values.json "sell", the same routes as its Mining cards and as the mod's own values: Glacite only as
  * Amalgamation, Coal never as Enchanted Coal Block, ores only as Enchanted Block, Tungsten, Umber and Hard Stone never
- * raw or Enchanted, the NPC compared like every other way); the best one is picked for the amount held, as on the
- * cards. Gems go by {@link GemGuide}. What is too little for one more craft stays and counts as nothing.
+ * raw or Enchanted, the NPC compared like every other way). The one that earns most from the amount held is used,
+ * unless the player chose another (Mito). Gems go by {@link GemGuide}. What is too little for one more craft stays
+ * and counts as nothing. Shown by SellScreen and, over an open sack, by SackHud.
  *
- * Only shows; a click runs one command (recipe or Bazaar search). The idea of a list sorted by gain with one material
- * open at a time is from Surveyor's sell plan (github.com/forenick/Surveyor, LGPL-3.0); own code.
+ * Only shows; a click runs one command (recipe or Bazaar search). The idea of a list sorted by gain is from Surveyor's
+ * sell plan (github.com/forenick/Surveyor, LGPL-3.0); own code.
  *
- * Held = sacks (Hypixel API, then every sack message) + the inventory. No Minecraft classes, so it can be tested.
+ * Held = sacks (Hypixel API, an open sack menu, then every sack message) + the inventory. No Minecraft classes, so it
+ * can be tested.
  */
 public final class SellPlan {
 	private static final Pattern MOVED = Pattern.compile("^Moved ([\\d,]+) (.+?) from your Sacks to your inventory\\.?$");
-	/** Rows of the list on one page: the box has to fit beside a menu. */
-	static final int PAGE = 10;
+	/** "Stored: 28,183/60.5k" in a sack menu (SkyHanni SackApi data.sacks.number, LGPL-2.1, github.com/hannibal002/SkyHanni). */
+	private static final Pattern STORED = Pattern.compile("^ *Stored: ([\\d.,]+[kKmM]?)/[\\d.,]+[kKmMbB]?.*$");
+	/** A sack message tells the changes of the last 30 s: a count read in the menu since then already has them. */
+	static final long MESSAGE_MS = 31_000;
+	/** The API can be some minutes behind: counts read in a menu just before stay. */
+	static final long API_LAG_MS = 5 * 60_000;
 
 	// ---------- the site's ways ----------
 
@@ -47,7 +53,12 @@ public final class SellPlan {
 	}
 
 	/** v = net coins for one of the last step's product, or for one raw without steps. */
-	public record Route(String name, double v, boolean npc, List<Step> steps) {}
+	public record Route(String name, double v, boolean npc, List<Step> steps) {
+		/** What a choice is saved as. */
+		String key() {
+			return npc ? name + "-npc" : name;
+		}
+	}
 
 	/** raw = the forms that count as raw, with their raw units (a Block of Coal is 9). */
 	public record Mat(String family, Map<String, Integer> raw, List<Route> routes) {}
@@ -111,51 +122,114 @@ public final class SellPlan {
 
 	private final Map<String, Long> sacks = new HashMap<>();
 	private final Map<String, Long> inventory = new HashMap<>();
-	/** The API's sack counts are in. */
-	public boolean loaded;
-	/** Family that is open; null = the first one of the list. "" = none. */
-	private String open;
-	private int page;
+	private List<Map.Entry<String, Integer>> stacks = List.of();
+	private Prices stacksFor;
+	/** When a count was last read in an open sack menu (ms). */
+	private final Map<String, Long> readAt = new HashMap<>();
+	/** When the API's sack counts came in (ms); 0 = not yet, only the sacks looked into are known. */
+	public long loadedAt;
+	/** Family (GEM_RUBY for a gem) -> the way the player chose (Route.key, GemGuide.FINE / FLAWLESS); the config's own map. */
+	private Map<String, String> chosen = new HashMap<>();
 
-	public void setBase(Map<String, Long> sackCounts) {
+	public void useChoices(Map<String, String> choices) {
+		chosen = choices;
+	}
+
+	/** The way chosen for a family, or null. */
+	public String choice(String family) {
+		return chosen.get(family);
+	}
+
+	/** {@code way} null = the best one again. */
+	public void choose(String family, String way) {
+		if (way == null) chosen.remove(family);
+		else chosen.put(family, way);
+	}
+
+	public void setBase(Map<String, Long> sackCounts, long now) {
+		Map<String, Long> read = new HashMap<>();
+		readAt.forEach((id, at) -> {
+			if (now - at < API_LAG_MS && sacks.containsKey(id)) read.put(id, sacks.get(id));
+		});
 		sacks.clear();
 		sacks.putAll(sackCounts);
-		loaded = true;
+		sacks.putAll(read);
+		loadedAt = now;
+	}
+
+	/** The count in an item's lore in a sack menu, -1 = none. */
+	static long stored(List<String> lore) {
+		for (String raw : lore) {
+			Matcher m = STORED.matcher(Tracker.strip(raw));
+			if (m.matches()) return GemGuide.amount(m.group(1));
+		}
+		return -1;
+	}
+
+	/** An item of an open sack menu; returns its id when it is one with a count above 0. */
+	public String onSackItem(String name, List<String> lore, Prices p, long now) {
+		long n = stored(lore);
+		if (n < 0) return null;
+		Prices.Item item = p.byName(name);
+		if (item == null) return null;
+		read(item.id(), n, now);
+		return n > 0 ? item.id() : null;
+	}
+
+	/** The gems of an open Gemstones Sack (without a filter). */
+	public void onGems(List<GemGuide.Held> gems, long now) {
+		for (GemGuide.Held h : gems) {
+			read("ROUGH_" + h.type() + "_GEM", h.rough(), now);
+			read("FLAWED_" + h.type() + "_GEM", h.flawed(), now);
+			read("FINE_" + h.type() + "_GEM", h.fine(), now);
+		}
+	}
+
+	private void read(String id, long n, long now) {
+		sacks.put(id, n);
+		readAt.put(id, now);
+	}
+
+	private boolean known(String id) {
+		return loadedAt > 0 || sacks.containsKey(id);
 	}
 
 	/** One sack message with its hover texts; the same hover comes on several pieces of it. */
-	public void onSackMessage(List<String> hoverTexts, Prices p) {
-		if (!loaded) return;
+	public void onSackMessage(List<String> hoverTexts, Prices p, long now) {
 		for (String hover : new LinkedHashSet<>(hoverTexts)) {
 			for (String line : hover.split("\n")) {
 				Matcher m = Tracker.SACK_LINE.matcher(Tracker.strip(line));
 				if (!m.matches()) continue;
 				Prices.Item item = p.byName(m.group(2));
-				if (item != null) sacks.merge(item.id(), Long.parseLong(m.group(1).replace(",", "").replace(".", "").replace("+", "")), Long::sum);
+				if (item == null || !known(item.id()) || readAt.containsKey(item.id()) && now - readAt.get(item.id()) < MESSAGE_MS) continue;
+				sacks.merge(item.id(), Long.parseLong(m.group(1).replace(",", "").replace(".", "").replace("+", "")), Long::sum);
 			}
 		}
 	}
 
 	/** "Moved 64 X from your Sacks to your inventory." has no sack message. */
 	public void onChatLine(String stripped, Prices p) {
-		if (!loaded) return;
 		Matcher m = MOVED.matcher(stripped.trim());
 		if (!m.matches()) return;
 		Prices.Item item = p.byName(m.group(2));
-		if (item != null) sacks.merge(item.id(), -Long.parseLong(m.group(1).replace(",", "")), Long::sum);
+		if (item != null && known(item.id())) sacks.merge(item.id(), -Long.parseLong(m.group(1).replace(",", "")), Long::sum);
 	}
 
 	/** The inventory now: display name -> count per stack. */
-	public void setInventory(List<Map.Entry<String, Integer>> stacks, Prices p) {
+	public void setInventory(List<Map.Entry<String, Integer>> now, Prices p) {
+		if (p == stacksFor && now.equals(stacks)) return;
+		stacks = now;
+		stacksFor = p;
 		inventory.clear();
-		for (Map.Entry<String, Integer> s : stacks) {
+		for (Map.Entry<String, Integer> s : now) {
 			Prices.Item item = p.byName(s.getKey());
-			// Keys are for corpses: one in the inventory is not there to be sold.
-			if (item != null && !item.id().endsWith("_KEY")) inventory.merge(item.id(), (long) s.getValue(), Long::sum);
+			if (item != null) inventory.merge(item.id(), (long) s.getValue(), Long::sum);
 		}
 	}
 
 	private long held(String id) {
+		// Keys are for corpses: the ones already there are not for sale.
+		if (id.endsWith("_KEY")) return 0;
 		return Math.max(0, sacks.getOrDefault(id, 0L)) + inventory.getOrDefault(id, 0L);
 	}
 
@@ -164,14 +238,13 @@ public final class SellPlan {
 	/** What one way makes of what is held: made[i] crafts' pieces of step i, left[i] what stays of the form before it. */
 	private record Run(Route route, long[] made, long[] left, long sell, double coins) {}
 
-	/** One line of a material; row = what a click does, null = nothing. */
-	record Entry(String family, String title, double coins, List<Act> acts, List<String> left) {}
+	/** One material: way = the way used (Route.key), mine = the player's choice, missed = there is too little for that choice. */
+	record Entry(String family, String title, double coins, List<Act> acts, List<String> left, String way, String label, String target, boolean npc, boolean mine, boolean missed) {}
 
 	/** kind: c craft, f forge, b buy, s sell at the Bazaar, n sell to the NPC, g gem recipes, i information. */
 	record Act(char kind, String id, String name, long n) {}
 
-	/** all = also the forged and crafted pieces already held between the steps (else raw and Enchanted only). */
-	private Run run(Mat mat, Route r, boolean all) {
+	private Run run(Mat mat, Route r) {
 		long raw = 0;
 		for (Map.Entry<String, Integer> e : mat.raw.entrySet()) raw += held(e.getKey()) * e.getValue();
 		int n = r.steps.size();
@@ -184,34 +257,37 @@ public final class SellPlan {
 			left[i] = have % s.per;
 			made[i] = times * s.out;
 			cost += times * s.cost();
-			have = made[i] + (all || i == 0 ? held(s.id) : 0);
+			have = made[i] + held(s.id);
 		}
 		return new Run(r, made, left, have, have * r.v - cost);
 	}
 
-	/** The way that earns most from the raw and Enchanted held; when those make nothing, from everything held. */
-	private Run best(Mat mat, boolean all) {
+	/** Raw sells best as it is, but some is already Enchanted: that part goes this way. */
+	private static Route enchanted(Mat mat) {
+		Route next = null;
+		for (Route x : mat.routes) if (x.steps.size() == 1 && (next == null || x.v > next.v)) next = x;
+		return next;
+	}
+
+	private double coins(Mat mat, Run r) {
+		Route next = r.route.steps.isEmpty() ? enchanted(mat) : null;
+		return r.coins + (next == null ? 0 : held(next.steps.get(0).id) * next.v);
+	}
+
+	/** The way that earns most from what is held. */
+	private Run best(Mat mat) {
 		Run best = null;
 		for (Route r : mat.routes) {
 			if (r.name.equals("perfect")) continue;
-			Run x = run(mat, r, all);
-			// Raw as it is: what is already Enchanted would be left out, so it is compared by its share (as on the site).
-			double coins = r.steps.isEmpty() && mat.routes.size() > 1 ? x.coins + enchOf(mat) * r.v : x.coins;
-			if (x.sell > 0 && coins > 0 && (best == null || coins > best.coins)) best = new Run(r, x.made, x.left, x.sell, coins);
+			Run x = run(mat, r);
+			if (x.sell > 0 && coins(mat, x) > 0 && (best == null || coins(mat, x) > coins(mat, best))) best = x;
 		}
 		return best;
 	}
 
-	/** Raw units of the Enchanted held. */
-	private long enchOf(Mat mat) {
-		for (Route r : mat.routes) if (!r.steps.isEmpty()) return held(r.steps.get(0).id) * r.steps.get(0).per / r.steps.get(0).out;
-		return 0;
-	}
-
-	private Run choose(Mat mat) {
-		Run b = best(mat, false);
-		if (b == null) return best(mat, true);
-		return b.route.steps.isEmpty() ? b : run(mat, b.route, true);
+	private static Route route(Mat mat, String key) {
+		for (Route r : mat.routes) if (r.key().equals(key)) return r;
+		return null;
 	}
 
 	/** One metal's Plates on the way to Perfect Plates: with the other metal's own, with bought ones, sold as Plates. */
@@ -221,7 +297,8 @@ public final class SellPlan {
 		}
 	}
 
-	private Pair pair(Ways w, Mat mat, long otherPlates) {
+	/** force: the player chose Perfect Plates, also when Plates earn more. */
+	private Pair pair(Ways w, Mat mat, long otherPlates, boolean force) {
 		Perfect p = w.perfect;
 		Route plate = null;
 		for (Route r : mat.routes) if (r.name.equals("perfect")) plate = r;
@@ -233,46 +310,67 @@ public final class SellPlan {
 		if (Double.isNaN(otherV)) return null;
 		double buy = 0;
 		for (Buy b : p.buy) buy += b.count * b.unit;
-		Run x = run(mat, plate, true);
+		Run x = run(mat, plate);
 		// The gain over selling both Plates is split between the two metals, as on the site's cards.
 		double value = plate.v + (p.v - buy - plate.v - otherV) / 2;
 		Double otherBuy = p.buyPlate.get(other);
 		double valueBuy = otherBuy == null ? Double.NEGATIVE_INFINITY : p.v - buy - otherBuy;
-		long own = value > plate.v ? Math.min(x.sell, otherPlates) : 0;
-		long bought = valueBuy > plate.v ? x.sell - own : 0;
+		long own = force || value > plate.v ? Math.min(x.sell, otherPlates) : 0;
+		long bought = (force ? otherBuy != null : valueBuy > plate.v) ? x.sell - own : 0;
 		if (own + bought == 0) return null;
 		return new Pair(x, own, bought, x.coins + own * (value - plate.v) + bought * (valueBuy - plate.v));
 	}
 
 	private long plates(Mat mat) {
-		for (Route r : mat.routes) if (r.name.equals("perfect")) return run(mat, r, true).sell;
+		for (Route r : mat.routes) if (r.name.equals("perfect")) return run(mat, r).sell;
 		return 0;
 	}
 
 	/** Every material that can be sold, most coins first. */
 	List<Entry> entries(Prices p) {
+		return entries(p, chosen);
+	}
+
+	private List<Entry> entries(Prices p, Map<String, String> choices) {
 		Ways w = p.ways();
 		List<Entry> out = new ArrayList<>();
-		Map<String, Run> chosen = new LinkedHashMap<>();
-		for (Mat m : w.mats) chosen.put(m.family, choose(m));
+		Map<String, Run> runs = new HashMap<>();
+		// Families that go the chosen way, or wanted to and have too little.
+		java.util.Set<String> mine = new java.util.HashSet<>(), missed = new java.util.HashSet<>(), force = new java.util.HashSet<>();
+		for (Mat m : w.mats) {
+			Route want = route(m, choices.get(m.family));
+			if (want != null && want.name.equals("perfect")) force.add(m.family);
+			else if (want != null) {
+				Run r = run(m, want);
+				if (r.sell > 0) {
+					runs.put(m.family, r);
+					mine.add(m.family);
+				} else missed.add(m.family);
+			}
+			if (!mine.contains(m.family)) runs.put(m.family, best(m));
+		}
 		// Perfect Plates need both metals: without the other one going the same way its Plates are not there.
-		Map<String, Pair> pairs = new LinkedHashMap<>();
+		Map<String, Pair> pairs = new HashMap<>();
 		if (w.perfect != null) {
 			List<Mat> metals = new ArrayList<>();
 			for (Mat m : w.mats) if (w.perfect.plates.containsKey(m.family)) metals.add(m);
 			if (metals.size() == 2) {
 				Mat a = metals.get(0), b = metals.get(1);
-				Pair pa = better(pair(w, a, plates(b)), chosen.get(a.family)), pb = better(pair(w, b, plates(a)), chosen.get(b.family));
-				if (pa == null && pb != null) pb = better(pair(w, b, 0), chosen.get(b.family));
-				if (pb == null && pa != null) pa = better(pair(w, a, 0), chosen.get(a.family));
+				boolean fa = force.contains(a.family), fb = force.contains(b.family);
+				boolean canA = !mine.contains(a.family), canB = !mine.contains(b.family);
+				Pair pa = canA ? better(pair(w, a, canB ? plates(b) : 0, fa), a, runs, fa) : null;
+				Pair pb = canB ? better(pair(w, b, canA ? plates(a) : 0, fb), b, runs, fb) : null;
+				if (pa == null && pb != null) pb = better(pair(w, b, 0, fb), b, runs, fb);
+				if (pb == null && pa != null) pa = better(pair(w, a, 0, fa), a, runs, fa);
 				if (pa != null) pairs.put(a.family, pa);
 				if (pb != null) pairs.put(b.family, pb);
 			}
 		}
+		for (String f : force) (pairs.containsKey(f) ? mine : missed).add(f);
 		boolean ownTold = false;
 		for (Mat m : w.mats) {
 			Pair pair = pairs.get(m.family);
-			Run r = pair != null ? pair.plates : chosen.get(m.family);
+			Run r = pair != null ? pair.plates : runs.get(m.family);
 			if (r == null) continue;
 			List<Act> acts = new ArrayList<>();
 			steps(acts, m, r, p);
@@ -284,26 +382,41 @@ public final class SellPlan {
 				sell -= pair.perfect();
 			}
 			if (sell > 0) acts.add(new Act(r.route.npc ? 'n' : 's', id, name(p, id), sell));
-			double coins = pair != null ? pair.coins : r.route.steps.isEmpty() ? r.sell * r.route.v : r.coins;
-			// Raw sells best as it is, but some is already Enchanted: that part goes the next best way.
-			if (r.route.steps.isEmpty() && m.routes.size() > 1) {
-				Route next = null;
-				for (Route x : m.routes) if (x.steps.size() == 1 && (next == null || x.v > next.v)) next = x;
-				long ench = next == null ? 0 : held(next.steps.get(0).id);
-				if (ench > 0) {
-					acts.add(new Act(next.npc ? 'n' : 's', next.steps.get(0).id, name(p, next.steps.get(0).id), ench));
-					coins += ench * next.v;
-				}
+			Route next = r.route.steps.isEmpty() ? enchanted(m) : null;
+			if (next != null && held(next.steps.get(0).id) > 0) {
+				acts.add(new Act(next.npc ? 'n' : 's', next.steps.get(0).id, name(p, next.steps.get(0).id), held(next.steps.get(0).id)));
 			}
-			out.add(new Entry(m.family, Breakdown.rowName(m.family), coins, acts, left(m, r, p)));
+			out.add(new Entry(m.family, Breakdown.rowName(m.family), pair != null ? pair.coins : coins(m, r), acts, left(m, r, p),
+				r.route.key(), label(m, r.route, p), target(m, r.route, p), r.route.npc, mine.contains(m.family), missed.contains(m.family)));
 		}
-		gems(out, p);
+		gems(out, p, choices);
 		out.sort(Comparator.comparingDouble(Entry::coins).reversed().thenComparing(Entry::title));
 		return out;
 	}
 
-	private static Pair better(Pair pair, Run other) {
-		return pair != null && (other == null || pair.coins > other.coins) ? pair : null;
+	private Pair better(Pair pair, Mat m, Map<String, Run> runs, boolean force) {
+		Run other = runs.get(m.family);
+		return pair != null && (force || other == null || pair.coins > coins(m, other)) ? pair : null;
+	}
+
+	/** What a way makes, short: "Refined", "Perfect Plate"; null = sold as it is. */
+	private static String target(Mat m, Route r, Prices p) {
+		if (r.steps.isEmpty()) return null;
+		String last = r.steps.get(r.steps.size() - 1).id;
+		return switch (r.name) {
+			case "ench" -> "Enchanted";
+			case "refined" -> last.startsWith("REFINED_") ? "Refined" : last.equals("GLACITE_AMALGAMATION") ? "Amalgamation" : name(p, last);
+			case "plate" -> "Plate";
+			case "perfect" -> "Perfect Plate";
+			case "eblock" -> "Enchanted Block";
+			default -> name(p, last);
+		};
+	}
+
+	/** The way's name in the list of ways. */
+	private static String label(Mat m, Route r, Prices p) {
+		String t = target(m, r, p);
+		return (t == null ? "Olduğu gibi" : t + " yap,") + (r.npc ? " NPC'ye" : "") + " sat";
 	}
 
 	private void steps(List<Act> acts, Mat m, Run r, Prices p) {
@@ -353,12 +466,12 @@ public final class SellPlan {
 		return out;
 	}
 
-	private void gems(List<Entry> out, Prices p) {
+	private void gems(List<Entry> out, Prices p, Map<String, String> choices) {
 		List<GemGuide.Held> gems = new ArrayList<>();
 		for (String type : p.gemTypes()) {
 			gems.add(new GemGuide.Held(type, Breakdown.title(type), held("ROUGH_" + type + "_GEM"), held("FLAWED_" + type + "_GEM"), held("FINE_" + type + "_GEM")));
 		}
-		for (GemGuide.Plan g : GemGuide.plans(gems, p::gem)) {
+		for (GemGuide.Plan g : GemGuide.plans(gems, p::gem, (type) -> choices.get("GEM_" + type))) {
 			if (g.total() <= 0) continue;
 			String gem = g.held().name() + " Gemstone";
 			Prices.GemSale sale = p.gem(g.held().type());
@@ -371,7 +484,9 @@ public final class SellPlan {
 			List<String> left = new ArrayList<>();
 			if (g.leftRough() > 0) left.add(Format.count(g.leftRough()) + " Rough");
 			if (g.leftFlawed() > 0) left.add(Format.count(g.leftFlawed()) + " Flawed");
-			out.add(new Entry("GEM_" + g.held().type(), g.held().name(), g.total(), acts, left));
+			out.add(new Entry("GEM_" + g.held().type(), g.held().name(), g.total(), acts, left,
+				g.flawless() ? GemGuide.FLAWLESS : GemGuide.FINE, g.flawless() ? FLAWLESS_LABEL : FINE_LABEL, g.flawless() ? "Flawless" : "Fine", g.npc(), g.mine(),
+				!g.mine() && choices.get("GEM_" + g.held().type()) != null));
 		}
 	}
 
@@ -380,95 +495,166 @@ public final class SellPlan {
 		return i != null && i.name() != null ? i.name() : Breakdown.title(id);
 	}
 
-	// ---------- what the box shows ----------
+	// ---------- what is shown ----------
+	private static final String FLAWLESS_LABEL = "Flawless'a craftla, sat";
+	private static final String FINE_LABEL = "Fine'a craftla, sat";
 
-	/** Click on a material: opens it, or closes the open one. Click on "… daha": the next page. */
-	public void toggle(String family, Prices p) {
-		if (family.isEmpty()) {
-			page++;
-			open = null;
-			return;
-		}
-		List<Entry> all = entries(p);
-		String now = open != null ? open : first(all);
-		open = family.equals(now) ? "" : family;
-	}
+	/** A way to choose; coins NaN = too little for it. */
+	record Option(String way, String label, double coins) {}
 
-	/** The first material of the page is open by itself, so the next one opens when it is sold. */
-	private String first(List<Entry> all) {
-		int from = from(all);
-		return from < all.size() ? all.get(from).family : "";
-	}
-
-	private int from(List<Entry> all) {
-		if (page * PAGE >= all.size()) page = 0;
-		return page * PAGE;
-	}
-
-	/** Lines for the box on the left (ListHud), the same kind as the forge plan's. */
-	public List<ShoppingList.Line> lines(Prices p, boolean hasKey) {
-		List<ShoppingList.Line> out = new ArrayList<>();
-		out.add(new ShoppingList.Line("Sack satış planı", "[x]", ShoppingList.HEAD, null));
-		if (!loaded) {
-			out.add(new ShoppingList.Line(hasKey ? "Sack sayıları API'den alınıyor…" : "API anahtarı yok: /kazanc api", "", hasKey ? ShoppingList.MUTED : ShoppingList.BAD, null));
-			return out;
+	/** Every way of a family with what all of it earns that way, most first. */
+	List<Option> options(String family, Prices p) {
+		Map<String, String> ways = new LinkedHashMap<>();
+		if (family.startsWith("GEM_")) {
+			ways.put(GemGuide.FLAWLESS, FLAWLESS_LABEL);
+			ways.put(GemGuide.FINE, FINE_LABEL);
+		} else {
+			for (Mat m : p.ways().mats) if (m.family.equals(family)) for (Route r : m.routes) ways.put(r.key(), label(m, r, p));
 		}
-		if (p.ways().mats.isEmpty()) {
-			out.add(new ShoppingList.Line("Satış yolları siteden gelmedi: /kazanc fiyat", "", ShoppingList.BAD, null));
-			return out;
-		}
-		List<Entry> all = entries(p);
-		if (all.isEmpty()) {
-			out.add(new ShoppingList.Line("Satılacak bir şey yok", "", ShoppingList.GOOD, null));
-			return out;
-		}
-		double total = 0;
-		for (Entry e : all) total += e.coins;
-		out.add(new ShoppingList.Line("Hepsi satılınca", Format.coins(total), ShoppingList.GOOD, null));
-		int from = from(all);
-		String now = open != null && (open.isEmpty() || all.stream().anyMatch((e) -> e.family.equals(open))) ? open : first(all);
-		for (Entry e : all.subList(from, Math.min(all.size(), from + PAGE))) {
-			boolean is = e.family.equals(now);
-			out.add(new ShoppingList.Line((is ? "▼ " : "▶ ") + e.title, Format.coins(e.coins), ShoppingList.GOOD, row('m', e.family, e.title, 0)));
-			if (!is) continue;
-			int n = 0;
-			for (Act a : e.acts) {
-				String text = switch (a.kind) {
-					case 'c', 'g' -> "Craftla: ";
-					case 'f' -> "Forge: ";
-					case 'b' -> "Satın al: ";
-					case 's' -> "Bazaar'a sat: ";
-					case 'n' -> "NPC'ye sat: ";
-					default -> "";
-				};
-				boolean plain = a.kind == 'i';
-				out.add(new ShoppingList.Line("   " + (plain ? "" : ++n + ". ") + text + a.name, plain ? "" : Format.count(a.n), ShoppingList.TODO,
-					plain || a.kind == 'n' ? null : row(a.kind, a.id, a.name, a.n)));
-			}
-			if (!e.left.isEmpty()) out.add(new ShoppingList.Line("   Sende kalır: " + String.join(", ", e.left), "", ShoppingList.MUTED, null));
-		}
-		if (all.size() > PAGE) out.add(new ShoppingList.Line((page + 1) * PAGE < all.size() ? "… " + (all.size() - from - PAGE) + " tane daha" : "… başa dön", "", ShoppingList.MUTED, row('m', "", "", 0)));
+		List<Option> out = new ArrayList<>();
+		ways.forEach((way, label) -> {
+			Entry e = with(family, way, p);
+			out.add(new Option(way, label, e == null || e.missed ? Double.NaN : e.coins));
+		});
+		out.sort(Comparator.comparingDouble((Option o) -> Double.isNaN(o.coins) ? Double.NEGATIVE_INFINITY : o.coins).reversed());
 		return out;
 	}
 
-	private static ShoppingList.Row row(char kind, String id, String name, long n) {
-		return new ShoppingList.Row(kind, id, name, n, n, "", "");
+	/** The family's entry if this way was chosen (null = the best). */
+	private Entry with(String family, String way, Prices p) {
+		Map<String, String> c = new HashMap<>(chosen);
+		if (way == null) c.remove(family);
+		else c.put(family, way);
+		return find(entries(p, c), family);
 	}
 
-	/** The one command a click runs, null = none (a material's own line only opens). */
-	public static String command(ShoppingList.Row r) {
-		return switch (r.action()) {
-			case 'c', 'f' -> "viewrecipe " + r.id();
-			case 'g' -> "recipe " + r.id().toLowerCase(java.util.Locale.ROOT);
-			case 'b', 's' -> "bz " + r.name();
+	static Entry find(List<Entry> all, String family) {
+		for (Entry e : all) if (e.family.equals(family)) return e;
+		return null;
+	}
+
+	/** The forms of a family held: "1.400 Enchanted Tungsten, 30 Tungsten". */
+	private String heldText(String family, Prices p) {
+		List<String> ids = new ArrayList<>();
+		if (family.startsWith("GEM_")) {
+			for (String tier : List.of("FINE", "FLAWED", "ROUGH")) ids.add(tier + "_" + family.substring(4) + "_GEM");
+		} else {
+			for (Mat m : p.ways().mats) if (m.family.equals(family)) ids.addAll(forms(m));
+			java.util.Collections.reverse(ids);
+		}
+		List<String> out = new ArrayList<>();
+		for (String id : ids) if (held(id) > 0) out.add(Format.count(held(id)) + " " + (family.startsWith("GEM_") ? Breakdown.title(id.substring(0, id.indexOf('_'))) : name(p, id)));
+		return String.join(", ", out);
+	}
+
+	/** Every form of a material, raw first. */
+	private static java.util.Set<String> forms(Mat m) {
+		java.util.Set<String> out = new LinkedHashSet<>(m.raw.keySet());
+		for (Route r : m.routes) for (Step s : r.steps) out.add(s.id);
+		return out;
+	}
+
+	/** A click on a way / on a step in the details (History.Line.click). */
+	static final String WAY = "way:", STEP = "step:";
+
+	/** The right side of the sell screen for one material. */
+	List<History.Line> details(Entry e, Prices p) {
+		List<History.Line> out = new ArrayList<>();
+		out.add(new History.Line(e.title, Format.coins(e.coins), History.HEAD, Format.loss(e.coins) ? History.BAD : History.GOOD));
+		out.add(History.Line.of("Sende: " + heldText(e.family, p), History.MUTED));
+		out.add(History.Line.of("", History.TEXT));
+		out.add(History.Line.of("Yöntem (tıkla, seç)", History.HEAD));
+		String mine = chosen.get(e.family);
+		Entry best = with(e.family, null, p);
+		List<Option> options = options(e.family, p);
+		// A choice the site has no way for any more counts as none.
+		boolean auto = options.stream().noneMatch((o) -> o.way.equals(mine));
+		out.add(option("Otomatik (en kârlı)", best == null ? Double.NaN : best.coins, auto, ""));
+		for (Option o : options) out.add(option(o.label + (best != null && o.way.equals(best.way) ? " §6★ en kârlı" : ""), o.coins, o.way.equals(mine), o.way));
+		if (e.missed) out.add(History.Line.of("Seçtiğin yönteme yetmiyor, en kârlısı yazıyor.", History.WARN));
+		out.add(History.Line.of("", History.TEXT));
+		out.add(History.Line.of("Yapılacaklar (tıkla: tarif ya da Bazaar)", History.HEAD));
+		int n = 0;
+		for (int i = 0; i < e.acts.size(); i++) {
+			Act a = e.acts.get(i);
+			if (a.kind == 'i') out.add(History.Line.of(a.name, History.MUTED));
+			else out.add(new History.Line(++n + ". " + verb(a.kind) + a.name, Format.count(a.n), History.WARN, History.WARN, command(a) == null ? null : STEP + i));
+		}
+		if (!e.left.isEmpty()) out.add(History.Line.of("Sende kalır: " + String.join(", ", e.left), History.MUTED));
+		return out;
+	}
+
+	private static History.Line option(String label, double coins, boolean on, String way) {
+		boolean none = Double.isNaN(coins);
+		return new History.Line((on ? "● " : "○ ") + label, none ? "yetmiyor" : Format.coins(coins), on ? History.TEXT : none ? History.MUTED : History.TEXT,
+			none ? History.MUTED : Format.loss(coins) ? History.BAD : History.GOOD, WAY + way);
+	}
+
+	private static String verb(char kind) {
+		return switch (kind) {
+			case 'c', 'g' -> "Craftla: ";
+			case 'f' -> "Forge: ";
+			case 'b' -> "Satın al: ";
+			case 's' -> "Bazaar'a sat: ";
+			case 'n' -> "NPC'ye sat: ";
+			default -> "";
+		};
+	}
+
+	/** The one command a click on a step runs, null = none. */
+	static String command(Act a) {
+		return switch (a.kind) {
+			case 'c', 'f' -> "viewrecipe " + a.id;
+			case 'g' -> "recipe " + a.id.toLowerCase(java.util.Locale.ROOT);
+			case 'b', 's' -> "bz " + a.name;
 			default -> null;
 		};
 	}
 
-	/** The line under the box while the mouse is on a row. */
-	public static String hint(ShoppingList.Row r) {
-		if (r.action() == 'm') return r.id().isEmpty() ? "Tıkla: sonraki sayfa" : "Tıkla: adımlarını aç/kapa";
-		if (r.action() == 's') return "Tıkla: /bz · fiyatlar sell offer'a göre";
-		return "Tıkla: /" + command(r) + (r.action() == 'b' ? " · " + Format.count(r.n()) + " panoya" : "");
+	/** One material in the box over an open sack: its name, what to make of it and where to sell, then how. */
+	public record Guide(String family, String title, String head, double coins, String detail) {}
+
+	/** The materials with one of these items (what the open sack holds), most coins first. Gems have their own guide. */
+	public List<Guide> guide(java.util.Set<String> ids, Prices p) {
+		java.util.Set<String> families = new java.util.HashSet<>();
+		for (Mat m : p.ways().mats) for (String id : forms(m)) if (ids.contains(id)) families.add(m.family);
+		List<Guide> out = new ArrayList<>();
+		for (Entry e : entries(p)) {
+			if (!families.contains(e.family)) continue;
+			String head = "→ " + (e.target == null ? "Olduğu gibi" : e.target) + " · " + (e.npc ? "§eNPC§f" : "Bazaar")
+				+ (e.mine ? " §e(senin seçimin)" : e.missed ? " §e(seçtiğine yetmiyor)" : "");
+			out.add(new Guide(e.family, e.title, head, e.coins, detail(e)));
+		}
+		return out;
+	}
+
+	private static String detail(Entry e) {
+		List<String> parts = new ArrayList<>();
+		for (String kinds : List.of("b", "cg", "f", "sn", "i")) {
+			List<String> names = new ArrayList<>();
+			for (Act a : e.acts) if (kinds.indexOf(a.kind) >= 0) names.add(a.kind == 'i' ? a.name : Format.count(a.n) + " " + brief(a.name, e.title));
+			if (names.isEmpty()) continue;
+			String word = switch (kinds) {
+				case "b" -> "Al: ";
+				case "cg" -> "Craftla: ";
+				case "f" -> "Forge: ";
+				case "sn" -> "Sat: ";
+				default -> "";
+			};
+			parts.add(word + String.join(", ", names));
+		}
+		List<String> left = new ArrayList<>();
+		for (String l : e.left) left.add(brief(l, e.title));
+		if (!left.isEmpty()) parts.add("Kalan: " + String.join(", ", left));
+		return String.join(" · ", parts);
+	}
+
+	/** "Refined Tungsten" under Tungsten is "Refined"; a name that is only the material stays. */
+	private static String brief(String name, String title) {
+		if (name.endsWith(" " + title)) {
+			String rest = name.substring(0, name.length() - title.length() - 1);
+			return rest.matches("[\\d.,]+") ? name : rest;
+		}
+		return name.startsWith(title + " ") && !name.contains("(") ? name.substring(title.length() + 1) : name;
 	}
 }

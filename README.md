@@ -32,7 +32,7 @@ Sonraki sürümler için elle indirmek gerekmez: oyunda `/kazanc update` yaz. Ye
 | `/kazanc corpse [tungsten\|umber\|vanguard\|hepsi\|yok]` | Hangi paralı corpse'ların loot'u sayılsın (varsayılan hiçbiri: sadece kazdıkların ve Lapis corpse'ları); `/kazanc` ve `/kazanc gecmis` menülerinde her tür için buton var |
 | `/kazanc anahtar` | Loot'u sayılan paralı corpse'ların anahtar fiyatını düşmeyi açar / kapatır; menülerde de buton |
 | `/kazanc yemek` | Yediğin Chilled Pristine Potato, Filet O' Fortune ve içtiğin Cold Resistance potunun maliyetini kazançtan ve saatlikten düşmeyi açar / kapatır; menülerde ve sitedeki Geçmiş'te de var |
-| `/kazanc satis [yenile]` | Sack'tekileri en çok coine satma planı: adım adım craft, forge, satış (aşağıya bak) |
+| `/kazanc satis [rehber]` | Sack'tekileri en kârlı satma ekranı: yöntem seç, adımları gör; `rehber` açık sack'in üstündeki kutuyu açar / kapatır (aşağıya bak) |
 | `/kazanc api <anahtar>` | Hypixel API anahtarını kaydeder (sadece bu bilgisayarda, `config/mining-profit-calc.json`); `/kazanc api sil` siler. Siteyle kendiliğinden eşitlenebilir (aşağıya bak) |
 | `/kazanc kontrol` | Sack sayılarını Hypixel API ile karşılaştırır (aşağıya bak) |
 | `/kazanc update` | Yeni sürüm varsa indirilsin mi diye sorar, [Evet]'e basınca indirir; oyunu kapatıp açınca yeni sürüm yüklenir (eski jar kendiliğinden silinir). `/kazanc update bildirim`: SkyBlock'a ilk girişte yeni sürüm haberini açar/kapatır |
@@ -62,11 +62,13 @@ Kısayol tuşu: Ayarlar → Kontroller → Tuş atamaları → Mining Profit Cal
 
 ### Yemek ve pot maliyeti (`/kazanc yemek`)
 
-Kullanılan her yemek ve pot o session'a bir kez yazılır: Chilled Pristine Potato 250.000 ve Filet O' Fortune 100.000 (Brynmor'un fiyatı, [wiki](https://hypixelskyblock.minecraft.wiki/)), Cold Resistance potu Bazaar'daki malzemesinin üçte biri. Ayar açıkken kazançtan ve saatlikten düşülür, kapalıyken sadece geçmişte gri yazar. Session'dan önce kullanılan, session başlayınca hâlâ aktifse ona yazılır. Yöntem Surveyor'un (LGPL-3.0). Oyunda denenmedi.
+Kullanılan her yemek ve pot o session'a bir kez yazılır: Chilled Pristine Potato 250.000 ve Filet O' Fortune 100.000 (Brynmor'un fiyatı, [wiki](https://hypixelskyblock.minecraft.wiki/)), Cold Resistance potu Bazaar'daki malzemesinin üçte biri. Ayar açıkken kazançtan ve saatlikten düşülür, geçmişte anahtar gibi kırmızı satırda yazar; kapalıyken görünmez ama yine kaydedilir. Session'dan önce kullanılan, session başlayınca hâlâ aktifse ona yazılır. Yöntem Surveyor'un (LGPL-3.0). Oyunda denenmedi.
 
-### Sack satış planı (`/kazanc satis`)
+### Sack satış ekranı (`/kazanc satis`)
 
-Solda, sack'lerindekileri ve envanterindekileri en çok coine satmanın yolu: malzemeler kazanca göre sıralı, açık olanın altında adımlar (satın al, craftla, forge, Bazaar'a / NPC'ye sat) ve sende kalanlar. Yollar sitenin Mining kartlarıyla aynı (`mod-values.json`, `sell`). Satıra tıklayınca tek komut çalışır (`/viewrecipe`, `/recipe` ya da `/bz`); mod kendisi bir şey craftlamaz, satmaz. Sack sayıları Hypixel API'sinden gelir. Fikir Surveyor'dan (LGPL-3.0). Oyunda denenmedi.
+Geçmiş menüsü gibi bir ekran: solda sack'lerindeki ve envanterindeki malzemeler (en çok kazandıran üstte), sağda seçilenin sitedeki yöntemleri, her birinin ne kazandırdığı ve adımlar (satın al, craftla, forge, Bazaar'a / NPC'ye sat). Yönteme tıklayınca o malzeme hep onunla hesaplanır; seçilmeyenler en kârlı yoldan gider. Seçim modun saydığı kazancı değiştirmez. **Fiyatları yenile** siteden, **Sack'leri yenile** Hypixel API'sinden yeni veri alır. Yollar sitenin Mining kartlarıyla aynı (`mod-values.json`, `sell`). Adıma tıklayınca tek komut çalışır (`/viewrecipe`, `/recipe` ya da `/bz`); mod kendisi bir şey craftlamaz, satmaz.
+
+**Sack rehberi**: içinde mining malzemesi olan bir sack açılınca menünün üstünde, Gemstone rehberi gibi, o malzemelerle ne yapılacağı seçilen yönteme göre yazar (aç/kapa: `/kazanc satis rehber`). Sayılar açık sack'ten okunur (biçim SkyHanni'den, LGPL-2.1). Fikir Surveyor'dan (LGPL-3.0). Oyunda denenmedi.
 
 ### Session geçmişi (`/kazanc gecmis`)
 

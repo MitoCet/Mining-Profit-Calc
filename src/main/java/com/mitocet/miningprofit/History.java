@@ -651,14 +651,10 @@ public final class History {
 		return out;
 	}
 
-	/** The food and potions used and their cost; gray while it is not taken off. */
+	/** The food and potions taken off, one red line like the keys (Mito, 2027-01-01); none while they are not taken off. Short names, to fit the line. */
 	private static void used(List<Line> out, Breakdown bd, Breakdown.Corpses corpses) {
 		String text = bd.usedText();
-		if (text == null) return;
-		boolean off = corpses.food();
-		out.add(off ? Line.kv("Yemek ve pot", "-" + Format.count(bd.usedCoins()), BAD)
-			: new Line("Yemek ve pot (düşülmüyor)", "-" + Format.count(bd.usedCoins()), MUTED, MUTED));
-		out.add(Line.of("  " + text, MUTED));
+		if (text != null && corpses.food()) out.add(new Line("Yemek ve pot: " + text.replace("Chilled ", "").replace(" O' Fortune", "").replace(" potu", ""), "-" + Format.coins(bd.usedCoins()), BAD, BAD));
 	}
 
 	/** Categories with their rows, as in the big box; corpses as set. */

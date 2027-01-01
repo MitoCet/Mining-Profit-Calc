@@ -22,6 +22,9 @@ public final class GemGuide {
 
 	public static final String MENU = "Gemstones Sack";
 	static final int STEP = 80;
+	/** The ways to choose from in /kazanc satis. */
+	static final String FINE = "fine";
+	static final String FLAWLESS = "flawless";
 
 	// SkyHanni SackApi gemstone.name.colorless / gemstone.count.colorless / gemstone.filter.colorless (LGPL-2.1).
 	private static final Pattern NAME = Pattern.compile("^(?:. )?(?:(?:Rough|Flawed|Fine) )?(\\S+) Gemstones?$");
@@ -93,12 +96,18 @@ public final class GemGuide {
 	/**
 	 * The plan for one gem. flawless = target is Flawless (else Fine). made = crafted Flawed, Fine, Flawless;
 	 * sellFine/sellFlawless = what is sold; leftRough/leftFlawed stay (not counted); shortFine = Fine still
-	 * missing for one Flawless when Flawless pays more but cannot be made; npc = the target tier sells to the NPC.
+	 * missing for one Flawless when Flawless pays more but cannot be made; npc = the target tier sells to the NPC;
+	 * mine = the tier the player chose in /kazanc satis.
 	 */
 	public record Plan(Held held, boolean flawless, long madeFlawed, long madeFine, long madeFlawless, long sellFine,
-		long sellFlawless, long leftRough, long leftFlawed, long shortFine, boolean npc, boolean noPrice, double total) {}
+		long sellFlawless, long leftRough, long leftFlawed, long shortFine, boolean npc, boolean noPrice, double total, boolean mine) {}
 
 	public static Plan plan(Held h, Prices.GemSale s) {
+		return plan(h, s, null);
+	}
+
+	/** {@code way}: FINE or FLAWLESS as chosen in /kazanc satis; null, or too few gems for it: the better one. */
+	public static Plan plan(Held h, Prices.GemSale s, String way) {
 		long madeFlawed = h.rough / STEP;
 		long leftRough = h.rough % STEP;
 		long flawed = h.flawed + madeFlawed;
@@ -119,13 +128,15 @@ public final class GemGuide {
 		else if (!hasF) toFlawless = true;
 		else if (same(flawlessTotal, fineTotal)) toFlawless = madeFlawless > 0;
 		else toFlawless = flawlessTotal > fineTotal;
+		boolean mine = FLAWLESS.equals(way) && hasL && madeFlawless > 0 || FINE.equals(way) && hasF && fine > 0;
+		if (mine) toFlawless = way.equals(FLAWLESS);
 		long shortFine = flawlessPays && !toFlawless && fine < STEP ? STEP - fine : 0;
 		boolean npc = s != null && (toFlawless ? s.flawlessNpc() : s.fineNpc());
 		if (toFlawless) {
 			return new Plan(h, true, madeFlawed, madeFine, madeFlawless, leftFine, madeFlawless, leftRough, leftFlawed, 0, npc,
-				s == null || !hasF && leftFine > 0, flawlessTotal);
+				s == null || !hasF && leftFine > 0, flawlessTotal, mine);
 		}
-		return new Plan(h, false, madeFlawed, madeFine, 0, fine, 0, leftRough, leftFlawed, shortFine, npc, !hasF, fineTotal);
+		return new Plan(h, false, madeFlawed, madeFine, 0, fine, 0, leftRough, leftFlawed, shortFine, npc, !hasF, fineTotal, mine);
 	}
 
 	/** Coin amounts the same up to float rounding (equal NPC prices give an exact tie), as the site's sameCoins. */
@@ -135,8 +146,13 @@ public final class GemGuide {
 
 	/** Plans for every held gem, most coins first. */
 	public static List<Plan> plans(List<Held> held, java.util.function.Function<String, Prices.GemSale> sales) {
+		return plans(held, sales, (type) -> null);
+	}
+
+	/** {@code ways}: gem type -> the chosen way (see plan). */
+	public static List<Plan> plans(List<Held> held, java.util.function.Function<String, Prices.GemSale> sales, java.util.function.Function<String, String> ways) {
 		List<Plan> out = new ArrayList<>();
-		for (Held h : held) if (h.any()) out.add(plan(h, sales.apply(h.type)));
+		for (Held h : held) if (h.any()) out.add(plan(h, sales.apply(h.type), ways.apply(h.type)));
 		out.sort(Comparator.comparingDouble(Plan::total).reversed().thenComparing((p) -> p.held.name));
 		return out;
 	}
@@ -148,7 +164,7 @@ public final class GemGuide {
 		String where = p.npc() ? "§eNPC§f" : "Bazaar";
 		String tier = p.flawless() ? "Flawless'a" : "Fine'a";
 		if (p.shortFine() > 0) tier += " (Flawless'a " + Format.count(p.shortFine()) + " Fine eksik)";
-		return "→ " + tier + " · " + where;
+		return "→ " + tier + " · " + where + (p.mine() ? " §e(senin seçimin)" : "");
 	}
 
 	/** Second line: what to craft, what to sell, what stays. */

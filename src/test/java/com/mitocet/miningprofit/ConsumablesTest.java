@@ -61,11 +61,15 @@ class ConsumablesTest {
 	}
 
 	@Test
-	void historySaysItEitherWay() {
+	void historyShowsItLikeTheKeysOnlyWhileTakenOff() {
 		tracker.start(1000);
 		used.used(Reminder.Food.FILET, tracker, PRICES);
+		used.used(Reminder.Food.POTATO, tracker, PRICES);
 		History.Session s = tracker.record(2000);
-		assertTrue(History.lines(s, "x", OFF).stream().anyMatch((l) -> l.text().equals("Yemek ve pot (düşülmüyor)")));
-		assertTrue(History.lines(s, "x", ON).stream().anyMatch((l) -> l.text().equals("Yemek ve pot")));
+		assertTrue(History.lines(s, "x", OFF).stream().noneMatch((l) -> l.text().startsWith("Yemek")));
+		History.Line l = History.lines(s, "x", ON).stream().filter((x) -> x.text().startsWith("Yemek")).findFirst().orElseThrow();
+		assertEquals("Yemek ve pot: 1 Pristine Potato, 1 Filet", l.text());
+		assertEquals("-" + Format.coins(350_000), l.right());
+		assertEquals(History.BAD, l.color());
 	}
 }

@@ -32,7 +32,7 @@ class SellPlanTest {
 
 	private static SellPlan plan(Map<String, Long> sacks) {
 		SellPlan s = new SellPlan();
-		s.setBase(sacks);
+		s.setBase(sacks, 0);
 		return s;
 	}
 
@@ -98,7 +98,7 @@ class SellPlanTest {
 	@Test
 	void sackMessagesAndInventoryMoveIt() {
 		SellPlan s = plan(Map.of("ENCHANTED_COAL", 11L));
-		s.onSackMessage(List.of("+1 Enchanted Coal (Mining Sack)", "+1 Enchanted Coal (Mining Sack)"), P);
+		s.onSackMessage(List.of("+1 Enchanted Coal (Mining Sack)", "+1 Enchanted Coal (Mining Sack)"), P, 0);
 		assertEquals("b 1 Enchanted Sulphur; c 4 Sulphuric Coal; s 4 Sulphuric Coal; ", acts(only(s)));
 		s.onChatLine("Moved 12 Enchanted Coal from your Sacks to your inventory.", P);
 		// A key in the inventory is for a corpse, not for sale; ingredients held are not bought again.
@@ -106,21 +106,94 @@ class SellPlanTest {
 		assertEquals("c 4 Sulphuric Coal; s 4 Sulphuric Coal; ", acts(only(s)));
 	}
 
+	private static List<String> texts(SellPlan s, String family) {
+		return s.details(SellPlan.find(s.entries(P), family), P).stream().map((l) -> l.text() + (l.right().isEmpty() ? "" : " | " + l.right())).toList();
+	}
+
 	@Test
-	void boxOpensTheFirstAndClicksRunOneCommand() {
-		SellPlan s = plan(Map.of("ENCHANTED_COAL", 24L, "FINE_RUBY_GEM", 5L));
-		List<ShoppingList.Line> l = s.lines(P, true);
-		assertEquals("▼ Ruby", l.get(2).text());
-		assertEquals("   1. Bazaar'a sat: Fine Ruby Gemstone", l.get(3).text());
-		assertEquals("bz Fine Ruby Gemstone", SellPlan.command(l.get(3).row()));
-		assertEquals("▶ Coal", l.get(4).text());
-		s.toggle(l.get(4).row().id(), P);
-		l = s.lines(P, true);
-		assertEquals("▶ Ruby", l.get(2).text());
-		assertEquals("▼ Coal", l.get(3).text());
-		assertEquals("viewrecipe SULPHURIC_COAL", SellPlan.command(l.get(5).row()));
-		s.toggle("ORE_COAL", P);
-		assertTrue(s.lines(P, true).stream().noneMatch((x) -> x.text().startsWith("▼")));
+	void detailsListTheWaysAndTheSteps() {
+		SellPlan s = plan(Map.of("ENCHANTED_COAL", 25L));
+		assertEquals(List.of("Coal | 46k", "Sende: 25 Enchanted Coal", "", "Yöntem (tıkla, seç)", "● Otomatik (en kârlı) | 46k",
+			"○ Sulphuric Coal yap, sat §6★ en kârlı | 46k", "○ Enchanted yap, sat | 32,5k", "", "Yapılacaklar (tıkla: tarif ya da Bazaar)",
+			"1. Satın al: Enchanted Sulphur | 2", "2. Craftla: Sulphuric Coal | 8", "3. Bazaar'a sat: Sulphuric Coal | 8", "Sende kalır: 1 Enchanted Coal"),
+			texts(s, "ORE_COAL").stream().map((x) -> x.replace("46,0k", "46k")).toList());
+		SellPlan.Entry e = only(s);
+		assertEquals("bz Enchanted Sulphur", SellPlan.command(e.acts().get(0)));
+		assertEquals("viewrecipe SULPHURIC_COAL", SellPlan.command(e.acts().get(1)));
+	}
+
+	@Test
+	void aChosenWayIsUsedUntilThereIsTooLittle() {
+		SellPlan s = plan(Map.of("ENCHANTED_COAL", 25L));
+		s.choose("ORE_COAL", "ench");
+		SellPlan.Entry e = only(s);
+		assertEquals("s 25 Enchanted Coal; ", acts(e));
+		assertEquals(25 * 1300, e.coins());
+		assertTrue(e.mine());
+		assertTrue(texts(s, "ORE_COAL").contains("● Enchanted yap, sat | 32,5k"));
+		s.choose("ORE_COAL", null);
+		assertFalse(only(s).mine());
+
+		SellPlan few = plan(Map.of("ENCHANTED_COAL", 11L));
+		few.choose("ORE_COAL", "sulphuric");
+		assertEquals("s 11 Enchanted Coal; ", acts(only(few)));
+		assertTrue(only(few).missed());
+		assertTrue(texts(few, "ORE_COAL").contains("● Sulphuric Coal yap, sat | yetmiyor"));
+		// A way the site no longer has is no choice.
+		few.choose("ORE_COAL", "charcoal");
+		assertFalse(only(few).missed());
+		assertTrue(texts(few, "ORE_COAL").get(4).startsWith("● Otomatik"));
+	}
+
+	@Test
+	void aMetalThatGoesAnotherWayGivesNoPlates() {
+		SellPlan s = plan(Map.of("ENCHANTED_TUNGSTEN", 1280L, "ENCHANTED_UMBER", 640L));
+		s.choose("TUNGSTEN", "plate");
+		List<SellPlan.Entry> all = s.entries(P);
+		assertEquals("f 8 Refined Tungsten; f 2 Tungsten Plate; s 2 Tungsten Plate; ", acts(SellPlan.find(all, "TUNGSTEN")));
+		// The Tungsten Plate for Umber's Perfect Plate is bought.
+		assertEquals("f 4 Refined Umber; f 1 Umber Plate; b 1 Tungsten Plate; b 1 Mithril Plate; f 1 Perfect Plate; s 1 Perfect Plate; ", acts(SellPlan.find(all, "UMBER")));
+		assertEquals(40e6 - 9e6 - 13.5e6, SellPlan.find(all, "UMBER").coins(), 1);
+	}
+
+	@Test
+	void heldPiecesBetweenTheStepsCountButKeysDoNot() {
+		// 156 Enchanted short of a Refined: the Refined held still make a Plate; keys in a sack are for corpses.
+		SellPlan s = plan(Map.of("REFINED_TUNGSTEN", 4L, "TUNGSTEN_KEY", 30L));
+		s.choose("TUNGSTEN", "plate");
+		assertEquals("f 1 Tungsten Plate; s 1 Tungsten Plate; ", acts(only(s)));
+		assertTrue(plan(Map.of("TUNGSTEN_KEY", 30L)).entries(P).isEmpty());
+	}
+
+	@Test
+	void gemTierCanBeChosen() {
+		SellPlan s = plan(Map.of("FINE_RUBY_GEM", 85L));
+		s.choose("GEM_RUBY", GemGuide.FINE);
+		assertEquals("s 85 Fine Ruby Gemstone; ", acts(only(s)));
+		assertTrue(only(s).mine());
+		SellPlan few = plan(Map.of("FINE_RUBY_GEM", 5L));
+		few.choose("GEM_RUBY", GemGuide.FLAWLESS);
+		assertTrue(only(few).missed());
+	}
+
+	@Test
+	void openSackIsReadAndShownInTheGuide() {
+		SellPlan s = new SellPlan();
+		assertEquals("ENCHANTED_COAL", s.onSackItem("§aEnchanted Coal", List.of("§8Enchanted", "§7Stored: §e1,225§7/60.5k"), P, 1000));
+		assertNull(s.onSackItem("Glacite", List.of("Stored: 0/60.5k"), P, 1000));
+		assertNull(s.onSackItem("Go Back", List.of("To Sack of Sacks"), P, 1000));
+		// The sack message of the same changes comes later; one 31 s on counts.
+		s.onSackMessage(List.of("+5 Enchanted Coal (Enchanted Mining Sack)"), P, 20_000);
+		assertEquals(1, s.guide(java.util.Set.of("ENCHANTED_COAL"), P).size());
+		SellPlan.Guide g = s.guide(java.util.Set.of("ENCHANTED_COAL"), P).get(0);
+		assertEquals("→ Sulphuric Coal · Bazaar", g.head());
+		assertEquals("Al: 102 Enchanted Sulphur · Craftla: 408 Sulphuric · Sat: 408 Sulphuric · Kalan: 1 Enchanted", g.detail());
+		s.onSackMessage(List.of("+5 Enchanted Coal (Enchanted Mining Sack)"), P, 40_000);
+		assertTrue(s.guide(java.util.Set.of("ENCHANTED_COAL"), P).get(0).detail().endsWith("Kalan: 6 Enchanted"));
+		assertTrue(s.guide(java.util.Set.of("GLACITE"), P).isEmpty());
+		// The API may be behind what was just read.
+		s.setBase(Map.of("ENCHANTED_COAL", 7L, "GLACITE", 10L), 60_000);
+		assertTrue(s.guide(java.util.Set.of("ENCHANTED_COAL"), P).get(0).detail().endsWith("Kalan: 6 Enchanted"));
 	}
 
 	@Test

@@ -36,8 +36,7 @@ public final class SettingsScreen extends Screen {
 	private Button keyCost;
 	private Button foodCost;
 	private Button meter;
-	private Button sell;
-	private Button sellRefresh;
+	private Button sackGuide;
 	private Button sackMsg;
 	private Button autoFix;
 	private Button idle;
@@ -164,11 +163,14 @@ public final class SettingsScreen extends Screen {
 			(b) -> run("gemrehber"));
 		add(colX[0] + wide + 4, forgeY + ROW, colW - wide - 4, Component.literal("Yerini sıfırla"),
 			"Kutuyu varsayılan yerine (sack menüsünün üstü) ve boyutuna döndürür (/kazanc gemrehber yer).", (b) -> run("gemrehber yer"));
-		sell = add(colX[1], forgeY + ROW, wide, Component.empty(),
-			"Sack'lerindekileri en çok coine satmak için ne craftlanacak, ne forge'a konacak, nereye satılacak: adım adım, solda liste (/kazanc satis). Satıra tıkla: tarif ya da Bazaar açılır. API anahtarı gerekir.",
+		add(colX[1], forgeY + ROW, colW, Component.literal("Satış planı"),
+			"Sack'lerindekileri en kârlı nasıl satacağın: malzemeler, sitedeki yöntemler (seçebilirsin) ve adımlar (/kazanc satis). Sack sayıları için API anahtarı gerekir.",
 			(b) -> run("satis"));
-		sellRefresh = add(colX[1] + wide + 4, forgeY + ROW, colW - wide - 4, Component.literal("Yenile"),
-			"Satış planındaki sack sayılarını API'den tekrar alır (/kazanc satis yenile).", (b) -> run("satis yenile"));
+		sackGuide = add(colX[2], forgeY + ROW, wide, Component.empty(),
+			"Bir sack'i açınca içindeki mining malzemeleriyle ne yapacağını gösteren kutu (/kazanc satis rehber). Satıra tıkla: satış ekranında açılır.",
+			(b) -> run("satis rehber"));
+		add(colX[2] + wide + 4, forgeY + ROW, colW - wide - 4, Component.literal("Yerini sıfırla"),
+			"Sack rehberini varsayılan yerine (sack menüsünün üstü) ve boyutuna döndürür (/kazanc satis rehber yer).", (b) -> run("satis rehber yer"));
 
 		// Mineshaft check, under its own heading below the forge plan.
 		int shaftY = shaftTop();
@@ -310,8 +312,7 @@ public final class SettingsScreen extends Screen {
 		food.setMessage(onOff("Yemek/pot hatırlatma", mod.config.remindFood));
 		loadout.setMessage(onOff("Loadout", mod.config.remindLoadout));
 		meter.setMessage(onOff("Meter", mod.config.remindMeter));
-		sell.setMessage(onOff("Satış planı", mod.sellShown()));
-		sellRefresh.active = mod.sellShown() && mod.hasApiKey();
+		sackGuide.setMessage(onOff("Sack rehberi", mod.config.sackGuide));
 		mineLoadout.setMessage(Component.literal("Kazma: " + mod.config.mineLoadout));
 		spawnLoadout.setMessage(Component.literal("Spawn: " + mod.config.spawnLoadout));
 		shaft.setMessage(onOff("Mineshaft bildirimi", mod.config.mineshaftNotify));
