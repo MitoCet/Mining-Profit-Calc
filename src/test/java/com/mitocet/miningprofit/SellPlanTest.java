@@ -101,7 +101,7 @@ class SellPlanTest {
 		s.onSackMessage(List.of("+1 Enchanted Coal (Mining Sack)", "+1 Enchanted Coal (Mining Sack)"), P, 0);
 		assertEquals("b 1 Enchanted Sulphur; c 4 Sulphuric Coal; s 4 Sulphuric Coal; ", acts(only(s)));
 		s.onChatLine("Moved 12 Enchanted Coal from your Sacks to your inventory.", P);
-		// A key in the inventory is for a corpse, not for sale; ingredients held are not bought again.
+		// Ingredients held are not bought again.
 		s.setInventory(List.of(Map.entry("Enchanted Coal", 12), Map.entry("Tungsten Key", 1), Map.entry("Enchanted Sulphur", 1)), P);
 		assertEquals("c 4 Sulphuric Coal; s 4 Sulphuric Coal; ", acts(only(s)));
 	}
@@ -156,13 +156,86 @@ class SellPlanTest {
 		assertEquals(40e6 - 9e6 - 13.5e6, SellPlan.find(all, "UMBER").coins(), 1);
 	}
 
+	/** The same with what the site adds for its own total. */
+	private static final Prices FULL = Prices.parse(JSON.substring(0, JSON.length() - 2) + ",\"tax\":1.25,"
+		+ "\"held\":{\"TUNGSTEN\":[{\"id\":\"REFINED_TUNGSTEN\",\"v\":2500000},{\"id\":\"TUNGSTEN_KEY\",\"v\":3000000}]},"
+		+ "\"forge\":{\"TUNGSTEN_KEY\":{\"v\":3000000}},"
+		+ "\"groups\":[{\"id\":\"CORPSE\",\"name\":\"Corpse dropları\",\"items\":["
+		+ "{\"id\":\"GOBLIN_EGG\",\"ways\":[{\"v\":1000},{\"v\":400,\"npc\":true},{\"p\":\"GOBLIN_OMELETTE\",\"k\":96,\"out\":1,\"v\":900000,\"cost\":4000,\"ah\":true,\"forge\":true},"
+		+ "{\"p\":\"THIN\",\"k\":1,\"out\":1,\"v\":99000000,\"cost\":0,\"off\":true}]},"
+		+ "{\"id\":\"SKELETON_KEY\",\"keep\":true,\"ways\":[{\"v\":5000000}]}]}],"
+		+ "\"blocks\":[{\"id\":\"END\",\"raw\":{\"ENDER_STONE\":1},\"ench\":\"ENCHANTED_ENDSTONE\",\"ratio\":160,\"ways\":[{\"v\":900},{\"v\":320,\"npc\":true}]}],"
+		+ "\"names\":{\"GOBLIN_EGG\":\"Goblin Egg\",\"SKELETON_KEY\":\"Skeleton Key\",\"GOBLIN_OMELETTE\":\"Goblin Omelette\",\"ENCHANTED_ENDSTONE\":\"Enchanted End Stone\"}}}");
+
 	@Test
-	void heldPiecesBetweenTheStepsCountButKeysDoNot() {
-		// 156 Enchanted short of a Refined: the Refined held still make a Plate; keys in a sack are for corpses.
-		SellPlan s = plan(Map.of("REFINED_TUNGSTEN", 4L, "TUNGSTEN_KEY", 30L));
-		s.choose("TUNGSTEN", "plate");
-		assertEquals("f 1 Tungsten Plate; s 1 Tungsten Plate; ", acts(only(s)));
-		assertTrue(plan(Map.of("TUNGSTEN_KEY", 30L)).entries(P).isEmpty());
+	void craftedFormsHeldAreSoldAsTheyAre() {
+		SellPlan s = plan(Map.of("REFINED_TUNGSTEN", 7L, "TUNGSTEN_KEY", 2L, "TUNGSTEN", 50L));
+		s.setProfile(new SellPlan.Profile(Map.of("ender", Map.of("TUNGSTEN_KEY", 1L, "TUNGSTEN", 9999L)), Map.of()));
+		SellPlan.Entry e = s.entries(FULL).get(0);
+		assertEquals("s 7 Refined Tungsten; s 3 Tungsten Key; ", acts(e));
+		assertEquals(7 * 2.5e6 + 3 * 3e6, e.coins());
+		assertEquals("hazır: 7 Refined Tungsten, 3 Tungsten Key", e.label());
+		assertEquals(List.of("50 Tungsten"), e.left());
+		// Next to what is made of the raw, which the Refined held don't go into.
+		s = plan(Map.of("REFINED_TUNGSTEN", 7L, "ENCHANTED_TUNGSTEN", 192L));
+		e = s.entries(FULL).get(0);
+		assertEquals("f 1 Tungsten Key; s 1 Tungsten Key; s 7 Refined Tungsten; ", acts(e));
+		assertEquals(3e6 + 7 * 2.5e6, e.coins());
+		assertTrue(s.options("TUNGSTEN", FULL).stream().anyMatch((o) -> o.coins() == 3e6), "ways without the held ones");
+		assertTrue(s.details(e, FULL).stream().anyMatch((l) -> l.text().equals("Elindeki hazır (olduğu gibi sat)")));
+	}
+
+	@Test
+	void dropsBlocksAndForgeAreRowsOfTheirOwn() {
+		SellPlan s = plan(Map.of("GOBLIN_EGG", 100L, "SKELETON_KEY", 1L, "ENDER_STONE", 330L, "ENCHANTED_ENDSTONE", 3L));
+		s.setProfile(new SellPlan.Profile(Map.of(), Map.of("TUNGSTEN_KEY", 2)));
+		List<SellPlan.Entry> all = s.entries(FULL);
+		SellPlan.Entry c = SellPlan.find(all, "DROP_CORPSE");
+		// One Omelette and 4 eggs as they are; the Skeleton Key is usually kept: shown, not counted.
+		assertEquals(896_000 + 4_000, c.counted());
+		assertEquals("100 Goblin Egg", c.label());
+		assertEquals(2, c.items().size());
+		assertEquals("viewrecipe GOBLIN_OMELETTE", SellPlan.command(c.acts().get(1)));
+		assertEquals(5 * 900, SellPlan.find(all, "DROP_BLOCK").counted());
+		assertEquals(6e6, SellPlan.find(all, "DROP_FORGE").counted());
+		// Too few for a craft.
+		assertEquals(95_000, SellPlan.find(plan(Map.of("GOBLIN_EGG", 95L)).entries(FULL), "DROP_CORPSE").coins());
+		assertTrue(plan(Map.of("SKELETON_KEY", 1L)).entries(FULL).isEmpty());
+	}
+
+	@Test
+	void theSitesTaxAndBoxesAreUsed() {
+		SellPlan.Site t = SellPlan.Site.parse("MPC-METER 1\ntax=1.125\noff=HELD_TUNGSTEN,BLOCK,GEM\non=CD_SKELETON_KEY");
+		SellPlan s = plan(Map.of("TUNGSTEN_KEY", 2L, "ENCHANTED_ENDSTONE", 3L, "SKELETON_KEY", 1L, "FINE_RUBY_GEM", 80L));
+		s.useSite(t.tax(), t.ticks());
+		double f = 98.875 / 98.75;
+		List<SellPlan.Entry> all = s.entries(FULL);
+		assertEquals(6e6 * f, SellPlan.find(all, "TUNGSTEN").coins(), 0.01);
+		assertEquals(0, SellPlan.find(all, "TUNGSTEN").counted());
+		assertEquals(0, SellPlan.find(all, "DROP_BLOCK").counted());
+		assertEquals(5e6 * f, SellPlan.find(all, "DROP_CORPSE").counted(), 0.01);
+		// To the NPC there is no tax.
+		assertEquals(1_700_000, SellPlan.find(all, "GEM_RUBY").coins());
+		assertNull(SellPlan.Site.parse("MPC-METER 1"));
+		assertNull(SellPlan.Site.parse("tax=90"));
+		assertNull(SellPlan.Site.parse("tax=x"));
+	}
+
+	@Test
+	void profileHasTheForgeAndEssences() {
+		SellPlan.Profile p = SellPlan.Profile.parse(com.google.gson.JsonParser.parseString("{\"currencies\":{\"essence\":{\"GOLD\":{\"current\":12}}},"
+			+ "\"forge\":{\"forge_processes\":{\"forge_1\":{\"1\":{\"id\":\"TUNGSTEN_KEY\"},\"2\":{\"id\":\"TUNGSTEN_KEY\"}}}}}").getAsJsonObject(), Map.of());
+		assertEquals(Map.of("TUNGSTEN_KEY", 2), p.forging());
+		assertEquals(12L, p.storage().get("essence").get("ESSENCE_GOLD"));
+		assertTrue(SellPlan.Profile.parse(new com.google.gson.JsonObject(), Map.of()).forging().isEmpty());
+	}
+
+	@Test
+	void anOpenStoragePageReplacesTheApis() {
+		SellPlan s = new SellPlan();
+		s.setProfile(new SellPlan.Profile(Map.of("Ender Chest 1", Map.of("GOBLIN_EGG", 5L)), Map.of()));
+		s.setStoragePage("Ender Chest 1", List.of(Map.entry("Goblin Egg", 2), Map.entry("Dirt", 64)), FULL);
+		assertEquals(2000, SellPlan.find(s.entries(FULL), "DROP_CORPSE").coins());
 	}
 
 	@Test

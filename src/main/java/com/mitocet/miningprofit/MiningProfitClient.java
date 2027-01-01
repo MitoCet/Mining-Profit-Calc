@@ -230,6 +230,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		sackHud = new SackHud(this);
 		if (config.sellWays == null) config.sellWays = new java.util.HashMap<>();
 		sellPlan.useChoices(config.sellWays);
+		sellPlan.useSite(config.siteTax, config.siteTicks);
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("miningprofit", "list"), listHud::render);
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("miningprofit", "mineshaft"), this::renderShaftBanner);
 		// The site's "Moda gönder" button sends the mineshaft settings here, its API key sync (KeyShare) too (127.0.0.1 only).
@@ -267,7 +268,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 			// The Vanguard corpse tab asks for the RNG Meter; answered on the game's thread, which writes it.
 			"/meter", (text) -> {
 				try {
-					return Minecraft.getInstance().submit(rngMeter::answer).get(2, java.util.concurrent.TimeUnit.SECONDS);
+					return Minecraft.getInstance().submit(() -> {
+						siteTotals(text);
+						return rngMeter.answer();
+					}).get(2, java.util.concurrent.TimeUnit.SECONDS);
 				} catch (Exception e) {
 					return "okunamadı";
 				}
@@ -803,16 +807,15 @@ public final class MiningProfitClient implements ClientModInitializer {
 		add(stacks, player.containerMenu.getCarried());
 		long now = System.currentTimeMillis();
 		sellPlan.setInventory(stacks, prices);
-		if (shoppingList != null) {
-			shoppingList.setInventory(stacks);
-			if (storageOpen != null) {
-				// Only the menu's own slots, not the player's inventory shown under them.
-				List<Map.Entry<String, Integer>> page = new ArrayList<>();
-				for (net.minecraft.world.inventory.Slot slot : player.containerMenu.slots) {
-					if (slot.container != inv) add(page, slot.getItem());
-				}
-				shoppingList.setStoragePage(storageOpen, page);
+		if (shoppingList != null) shoppingList.setInventory(stacks);
+		if (storageOpen != null) {
+			// Only the menu's own slots, not the player's inventory shown under them.
+			List<Map.Entry<String, Integer>> page = new ArrayList<>();
+			for (net.minecraft.world.inventory.Slot slot : player.containerMenu.slots) {
+				if (slot.container != inv) add(page, slot.getItem());
 			}
+			sellPlan.setStoragePage(storageOpen, page, prices);
+			if (shoppingList != null) shoppingList.setStoragePage(storageOpen, page);
 		}
 		double ore = tracker.onInventory(stacks, now); // mining items picked up into the inventory
 		handDeposits(stacks, now);
@@ -891,7 +894,9 @@ public final class MiningProfitClient implements ClientModInitializer {
 		} catch (RuntimeException e) {
 			return; // the caller tells why
 		}
+		SellPlan.Profile profile = SellPlan.Profile.parse(member, ShoppingList.parseStorage(json, uuid));
 		Minecraft.getInstance().execute(() -> {
+			sellPlan.setProfile(profile);
 			if (rngMeter.onProfile(member, System.currentTimeMillis())) save();
 		});
 	}
@@ -1537,6 +1542,16 @@ public final class MiningProfitClient implements ClientModInitializer {
 	/** {@code way} "" = the best one again. */
 	void sellChoose(String family, String way) {
 		sellPlan.choose(family, way.isEmpty() ? null : way);
+		save();
+	}
+
+	/** The site's tax and 'Toplama kat' boxes come along when it asks for the meter; an older site sends none. */
+	private void siteTotals(String text) {
+		SellPlan.Site s = SellPlan.Site.parse(text);
+		if (s == null || Double.valueOf(s.tax()).equals(config.siteTax) && s.ticks().equals(config.siteTicks)) return;
+		config.siteTax = s.tax();
+		config.siteTicks = s.ticks();
+		sellPlan.useSite(config.siteTax, config.siteTicks);
 		save();
 	}
 

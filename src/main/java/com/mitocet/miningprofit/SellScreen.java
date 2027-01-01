@@ -12,7 +12,7 @@ import java.util.List;
 
 /**
  * /kazanc satis (Mito, 2027-01-01), laid out like the history menu: the materials held on the left, most coins first;
- * on the right the chosen one's ways as on the site, each with what it earns, and the steps of the way used
+ * as in the site's total also the drop groups, blocks of other islands and the forge; on the right the chosen one's ways as on the site, each with what it earns, and the steps of the way used
  * (SellPlan). A click on a way chooses it, a click on a step runs its one command.
  */
 public final class SellScreen extends Screen {
@@ -45,7 +45,7 @@ public final class SellScreen extends Screen {
 	private int bottom;
 
 	public SellScreen(MiningProfitClient mod, String family) {
-		super(Component.literal("Sack satış planı"));
+		super(Component.literal("Satış planı"));
 		this.mod = mod;
 		this.chosen = family;
 	}
@@ -84,9 +84,10 @@ public final class SellScreen extends Screen {
 
 		List<SellPlan.Entry> all = plan.entries(prices);
 		double total = 0;
-		for (SellPlan.Entry e : all) total += e.coins();
+		for (SellPlan.Entry e : all) total += e.counted();
 		g.centeredText(font, title, width / 2, 8, History.HEAD);
-		String info = "Hepsi satılınca: " + (Format.loss(total) ? "§c" : "§a") + Format.coins(total) + "§r · Fiyatlar: "
+		String info = "Hepsi satılınca: " + (Format.loss(total) ? "§c" : "§a") + Format.coins(total) + "§r"
+			+ (plan.siteTax() == null ? "" : " · Vergi: %" + (plan.siteTax() + "").replaceAll("\\.0$", "").replace('.', ',') + " (siteden)") + " · Fiyatlar: "
 			+ (mod.sellPricesLoading ? "§ealınıyor…§r" : prices.timestamp > 0 ? History.clock(prices.timestamp * 1000) : "—") + " · Sack'ler: "
 			+ (mod.sellLoading ? "§ealınıyor…" : plan.loadedAt > 0 ? History.clock(plan.loadedAt) : mod.hasApiKey() ? "—" : "§eAPI anahtarı yok (/kazanc api)");
 		g.centeredText(font, Component.literal(mod.sellError != null ? "§c" + mod.sellError : info), width / 2, 19, History.MUTED);
@@ -120,6 +121,7 @@ public final class SellScreen extends Screen {
 			String way = fit(e.label(), room);
 			g.text(font, way, x, y + 12, History.MUTED, true);
 			String mark = e.mine() ? " · senin seçimin" : e.missed() ? " · seçtiğine yetmiyor" : "";
+			if (e.counted() < e.coins() - 0.5) mark += " · toplamda yok";
 			if (!mark.isEmpty()) g.text(font, fit(mark, room - font.width(way)), x + font.width(way), y + 12, History.WARN, true);
 		}
 
