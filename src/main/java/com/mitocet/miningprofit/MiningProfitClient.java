@@ -1765,7 +1765,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 				say(src, "Hypixel ~10 dk'dır güncellemedi, önceki session ayrı kontrol edilemedi. /kazanc kontrol önceki ve bu session'ı birlikte karşılaştırır.");
 				return;
 			}
-			report(src, auto, r, modCoins, now, previous);
+			report(src, auto, r, config.sackCheck.essence(counts), modCoins, now, previous);
 			if (previous) {
 				// The API now (after the previous session) is where the new session starts.
 				config.sackCheck.rebase(counts, now);
@@ -1776,7 +1776,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 	}
 
 	/** Tells what a check found (and adds the missing items when Oto düzelt is on in the menu). */
-	private void report(FabricClientCommandSource src, boolean auto, SackCheck.Result r, double modCoins, long now, boolean previous) {
+	private void report(FabricClientCommandSource src, boolean auto, SackCheck.Result r, SackCheck.Essence essence, double modCoins, long now, boolean previous) {
 		String who = previous ? "Önceki session: " : "";
 		if (r.apiUnchanged()) {
 			if (auto) {
@@ -1790,6 +1790,10 @@ public final class MiningProfitClient implements ClientModInitializer {
 		config.sackCheck.setMissing(r.diffs(), prices, previous);
 		// Kept with the session it belongs to, for /kazanc gecmis.
 		History.Check hc = History.check(r, modCoins, prices, now);
+		if (essence != null) {
+			hc.essenceApi = essence.api();
+			hc.essenceRead = essence.read();
+		}
 		if (endedState(previous, now)) {
 			History.Session rec = config.history.find(config.sackCheck.endedId);
 			if (rec != null) {
@@ -1813,11 +1817,20 @@ public final class MiningProfitClient implements ClientModInitializer {
 			fix(src, true);
 			return;
 		}
+		// Fossil Essence is checked without a word in chat (Mito, 2027-01-01); /kazanc gecmis shows both numbers.
+		List<SackCheck.Diff> told = r.diffs().stream().filter(d -> !d.id().equals(Prices.FOSSIL_ESSENCE)).toList();
+		if (told.isEmpty()) {
+			config.sackCheck.lastReport = null;
+			tracker.clearApiWarnings();
+			save();
+			if (!auto) say(src, who + "§aSack sayıları tutuyor§r: API ile modun okuduğu aynı (" + r.matched() + " item). Kazanç: " + Format.coins(modCoins) + ".");
+			return;
+		}
 		boolean canFix = !config.sackCheck.missing.isEmpty();
 		// The same differences as the last check: one line, no new warning.
 		if (r.key().equals(config.sackCheck.lastReport)) {
 			if (!auto) {
-				say(src, who + "Önceki kontrolle aynı, değişen yok: " + r.diffs().size() + " itemde fark. Mod: "
+				say(src, who + "Önceki kontrolle aynı, değişen yok: " + told.size() + " itemde fark. Mod: "
 					+ Format.coins(modCoins) + " → API'ye göre gerçek: §a~" + Format.coins(modCoins + missingCoins) + "§r.");
 				if (canFix) src.sendFeedback(fixHint());
 			}
@@ -1827,7 +1840,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		save();
 		say(src, who + "§e⚠ Fark var§r (" + r.matched() + " item tutuyor). Gerçek (API) / modun okuduğu:");
 		int shown = 0;
-		for (SackCheck.Diff d : r.diffs()) {
+		for (SackCheck.Diff d : told) {
 			Prices.Item item = prices.byId(d.id());
 			double value = item != null ? item.value() : 0;
 			if (++shown > 12) continue;
@@ -1845,7 +1858,7 @@ public final class MiningProfitClient implements ClientModInitializer {
 		long before = tracker.warningCount;
 		// Only the newest difference stays in the warnings.
 		tracker.clearApiWarnings();
-		tracker.warn(Tracker.API_WARNING + r.diffs().size() + " itemde fark: mod " + Format.coins(modCoins)
+		tracker.warn(Tracker.API_WARNING + told.size() + " itemde fark: mod " + Format.coins(modCoins)
 			+ ", gerçek ~" + Format.coins(modCoins + missingCoins));
 		logWarnings(before, now);
 	}
